@@ -59,6 +59,28 @@ class McpBolt(Bolt):
                 parts.append(json.dumps(structured, ensure_ascii=False, default=str))
             return hiba, "\n".join(parts)
 
+    def nyers_teszt(self) -> str:
+        """Diagnosztika: egyetlen MCP 'initialize' kérés sima HTTP-vel, a szerver válaszával együtt."""
+        try:
+            import httpx
+        except ImportError:
+            import httpx2 as httpx
+        payload = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2025-06-18", "capabilities": {},
+            "clientInfo": {"name": "mira", "version": "0.1"}}}
+        headers = {**self._headers(), "Content-Type": "application/json",
+                   "Accept": "application/json, text/event-stream"}
+        sorok = []
+        for url in (self.url, self.url.rstrip("/")):
+            try:
+                r = httpx.post(url, json=payload, headers=headers, timeout=30, follow_redirects=False)
+                fontos = {k: v for k, v in r.headers.items()
+                          if k.lower() in ("content-type", "location", "www-authenticate", "mcp-session-id")}
+                sorok.append(f"POST {url}\n→ HTTP {r.status_code} {fontos}\n{r.text[:1500]}")
+            except Exception as e:
+                sorok.append(f"POST {url}\n→ {type(e).__name__}: {e}")
+        return "\n\n".join(sorok)
+
     def eszkozok(self) -> list[dict]:
         return asyncio.run(self._eszkozok())
 

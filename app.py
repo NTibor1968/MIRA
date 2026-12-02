@@ -80,6 +80,10 @@ def teszt_oldal():
             st.session_state.teszt_eszkozok = b.eszkozok()
         except Exception as e:
             st.error(f"Nem sikerült csatlakozni: {boltok.hiba_leiras(e)}")
+    if hasattr(b, "nyers_teszt") and st.button("Nyers kapcsolatteszt"):
+        with st.spinner("Kérdezem a szervert…"):
+            st.code(b.nyers_teszt())
+
     tools = st.session_state.get("teszt_eszkozok", [])
     if not tools:
         return
