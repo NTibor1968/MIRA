@@ -13,7 +13,10 @@ st.set_page_config(page_title="Mira", page_icon="🛒", layout="centered")
 # ---------- Bolt-bejelentkezés visszahívása (új lapon érkezik, jelszó nélkül is kezeljük) ----------
 if (uzenet := visszahivas_kezelese()) is not None:
     st.title("Mira")
-    (st.success if uzenet.startswith("✅") else st.error)(uzenet)
+    if uzenet.startswith("✅"):
+        st.success(uzenet)
+    else:
+        st.error(uzenet)
     st.stop()
 
 
@@ -49,7 +52,10 @@ def csevegés_oldal():
 
     for szerep, szoveg, naplo in ss.kijelzo:
         with st.chat_message(szerep):
-            kepek.megjelenit(szoveg) if szerep == "assistant" else st.markdown(szoveg)
+            if szerep == "assistant":
+                kepek.megjelenit(szoveg)
+            else:
+                st.markdown(szoveg)
             if naplo and ss.get("reszletek"):
                 with st.expander("Mit csinált Mira", expanded=False):
                     st.text("\n".join(naplo))
@@ -122,7 +128,10 @@ def teszt_oldal():
         except Exception as e:
             st.error(f"Hiba: {boltok.hiba_leiras(e)}")
             return
-        (st.error if hiba else st.success)("Hiba" if hiba else "Kész")
+        if hiba:
+            st.error("Hiba")
+        else:
+            st.success("Kész")
         st.download_button("Eredmény letöltése", eredmeny, file_name=f"{b.kod}_{nev}.txt")
         st.code(eredmeny[:20000])
 
@@ -158,11 +167,17 @@ def boltok_oldalsav():
             else:
                 st.sidebar.caption("Új lapon nyílik. Sikeres belépés után gyere vissza ide, és frissítsd az oldalt.")
     if uz := st.session_state.pop("oauth_uzenet", None):
-        (st.sidebar.success if uz.startswith("✅") else st.sidebar.error)(uz)
+        if uz.startswith("✅"):
+            st.sidebar.success(uz)
+        else:
+            st.sidebar.error(uz)
 
 
 boltok_oldalsav()
 st.sidebar.divider()
 st.sidebar.toggle("Részletek (fejlesztői napló)", key="reszletek", value=False)
 oldal = st.sidebar.radio("Oldal", ["Mira", "Kapcsolat teszt"], label_visibility="collapsed")
-(csevegés_oldal if oldal == "Mira" else teszt_oldal)()
+if oldal == "Mira":
+    csevegés_oldal()
+else:
+    teszt_oldal()
