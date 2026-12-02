@@ -58,7 +58,7 @@ def csevegés_oldal():
                     v = mira.valasz(ss.uzenetek, naplo)
                 except Exception as e:
                     ss.uzenetek.pop()  # a sikertelen kérdés ne maradjon félkész előzményként
-                    v = f"Hiba történt: {e}"
+                    v = f"Hiba történt: {boltok.hiba_leiras(e)}"
             st.markdown(v)
             if naplo:
                 with st.expander("Mit csinált Mira", expanded=False):
@@ -79,7 +79,7 @@ def teszt_oldal():
         try:
             st.session_state.teszt_eszkozok = b.eszkozok()
         except Exception as e:
-            st.error(f"Nem sikerült csatlakozni: {e}")
+            st.error(f"Nem sikerült csatlakozni: {boltok.hiba_leiras(e)}")
     tools = st.session_state.get("teszt_eszkozok", [])
     if not tools:
         return
@@ -106,7 +106,7 @@ def teszt_oldal():
         try:
             hiba, eredmeny = b.hiv(nev, args)
         except Exception as e:
-            st.error(f"Hiba: {e}")
+            st.error(f"Hiba: {boltok.hiba_leiras(e)}")
             return
         (st.error if hiba else st.success)("Hiba" if hiba else "Kész")
         st.download_button("Eredmény letöltése", eredmeny, file_name=f"{b.kod}_{nev}.txt")

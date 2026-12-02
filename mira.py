@@ -81,7 +81,7 @@ def valasz(uzenetek: list[dict], naplo: list[str]) -> str:
                 bolt, nev = boltok.szetbont(b.name)
                 hiba, szoveg = bolt.hiv(nev, b.input)
             except Exception as e:
-                hiba, szoveg = True, f"Hiba a bolt elérésekor: {e}"
+                hiba, szoveg = True, f"Hiba a bolt elérésekor: {boltok.hiba_leiras(e)}"
             eredmenyek.append({"type": "tool_result", "tool_use_id": b.id,
                                "content": szoveg[:60000] or "(üres válasz)", "is_error": hiba})
         uzenetek.append({"role": "user", "content": eredmenyek})

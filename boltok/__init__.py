@@ -3,7 +3,7 @@
 Az eszközök Mira felé "<boltkód>__<eszköznév>" néven mennek (pl. kifli__search_products),
 így több bolt azonos nevű eszközei sem ütköznek.
 """
-from .alap import Bolt, tiltott
+from .alap import Bolt, hiba_leiras, tiltott
 from .mcp_bolt import McpBolt
 
 ELVALASZTO = "__"

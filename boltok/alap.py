@@ -11,6 +11,22 @@ import streamlit as st
 TILTOTT_KULCSSZAVAK = ("checkout", "submit", "pay", "place_order", "create_order", "confirm_order")
 
 
+def hiba_leiras(e: BaseException) -> str:
+    """Kibontja a csomagolt (ExceptionGroup) hibákat, és a valódi okot adja vissza – HTTP-válasszal együtt, ha van."""
+    if isinstance(e, BaseExceptionGroup):
+        return " | ".join(hiba_leiras(x) for x in e.exceptions)
+    szoveg = f"{type(e).__name__}: {e}"
+    resp = getattr(e, "response", None)
+    if resp is not None:
+        try:
+            szoveg += f" [HTTP {resp.status_code}] {resp.text[:500]}"
+        except Exception:
+            pass
+    if e.__cause__ is not None and e.__cause__ is not e:
+        szoveg += " ← " + hiba_leiras(e.__cause__)
+    return szoveg
+
+
 def tiltott(eszkoz_nev: str) -> bool:
     n = eszkoz_nev.lower()
     return any(k in n for k in TILTOTT_KULCSSZAVAK)
