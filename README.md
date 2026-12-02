@@ -1,1 +1,27 @@
-# MIRA
+# MIRA – vásárlást segítő asszisztens
+
+Streamlit app, amelyben Mira (Claude Haiku) webshopokban segít vásárolni: keres, összehasonlít, kosarat állít össze.
+**Rendelést soha nem véglegesít** – azt mindig a felhasználó adja le a bolt saját appjában.
+
+## Felépítés
+- `app.py` – felület: Mira csevegés + Kapcsolat teszt oldal (fejlesztéshez)
+- `mira.py` – Claude tool-use ciklus, rendszerprompt
+- `boltok/` – cserélhető bolt-modulok
+  - `alap.py` – közös `Bolt` felület + tiltott műveletek (checkout, fizetés)
+  - `mcp_bolt.py` – általános MCP-alapú bolt
+  - `__init__.py` – bolt-nyilvántartás (`BOLTOK`)
+
+## Új bolt felvétele
+1. Ha van MCP-szervere: egy új `McpBolt(...)` sor a `boltok/__init__.py`-ban.
+   Ha nincs: új osztály a `Bolt` mintájára (API vagy később böngésző).
+2. Új `[boltok.<kód>]` szekció a Secretsben.
+
+Az eszközök Mira felé `<boltkód>__<eszköz>` néven mennek, így nem ütköznek.
+
+## Telepítés (Streamlit Community Cloud)
+1. GitHub: `NTibor1968/MIRA` repó, ezekkel a fájlokkal.
+2. share.streamlit.io → New app → repó, `main`, `app.py`.
+3. Settings → Secrets: a `secrets.toml.example` alapján.
+4. iPaden: Safari → Megosztás → „Főképernyőhöz adás”.
+
+Kifli: az első belépésnél a Kifli e-mailben kérheti az új bejelentkezés jóváhagyását – jóváhagyás után újra kell próbálni.

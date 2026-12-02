@@ -1,0 +1,117 @@
+"""MIRA – vásárlást segítő asszisztens (Streamlit)."""
+import json
+
+import streamlit as st
+
+import boltok
+import mira
+
+st.set_page_config(page_title="Mira", page_icon="🛒", layout="centered")
+
+
+# ---------- Jelszó ----------
+def belepes() -> bool:
+    if st.session_state.get("belepve"):
+        return True
+    st.title("Mira")
+    jelszo = st.text_input("Jelszó", type="password")
+    if jelszo:
+        if jelszo == st.secrets["APP_PASSWORD"]:
+            st.session_state.belepve = True
+            st.rerun()
+        st.error("Hibás jelszó.")
+    return False
+
+
+if not belepes():
+    st.stop()
+
+
+# ---------- Csevegés ----------
+def csevegés_oldal():
+    ss = st.session_state
+    ss.setdefault("uzenetek", [])  # Claude-formátum (eszközhívásokkal együtt)
+    ss.setdefault("kijelzo", [])  # amit a képernyőn mutatunk: (szerep, szöveg, napló)
+
+    fej1, fej2 = st.columns([4, 1])
+    fej1.markdown("### 🛒 Mira")
+    if fej2.button("Új beszélgetés", use_container_width=True):
+        ss.uzenetek, ss.kijelzo = [], []
+        st.rerun()
+
+    for szerep, szoveg, naplo in ss.kijelzo:
+        with st.chat_message(szerep):
+            st.markdown(szoveg)
+            if naplo:
+                with st.expander("Mit csinált Mira", expanded=False):
+                    st.text("\n".join(naplo))
+
+    if kerdes := st.chat_input("Mit vegyünk?"):
+        ss.kijelzo.append(("user", kerdes, []))
+        with st.chat_message("user"):
+            st.markdown(kerdes)
+        ss.uzenetek.append({"role": "user", "content": kerdes})
+        naplo: list[str] = []
+        with st.chat_message("assistant"):
+            with st.spinner("Mira dolgozik…"):
+                try:
+                    v = mira.valasz(ss.uzenetek, naplo)
+                except Exception as e:
+                    ss.uzenetek.pop()  # a sikertelen kérdés ne maradjon félkész előzményként
+                    v = f"Hiba történt: {e}"
+            st.markdown(v)
+            if naplo:
+                with st.expander("Mit csinált Mira", expanded=False):
+                    st.text("\n".join(naplo))
+        ss.kijelzo.append(("assistant", v, naplo))
+
+
+# ---------- Kapcsolat teszt (fejlesztéshez) ----------
+def teszt_oldal():
+    st.markdown("### 🔌 Kapcsolat teszt")
+    aktiv = boltok.aktiv_boltok()
+    if not aktiv:
+        st.warning("Nincs beállított bolt a Secretsben ([boltok.<kód>] szekció).")
+        return
+    b = st.selectbox("Bolt", aktiv, format_func=lambda x: x.nev)
+
+    if st.button("Eszközök listázása"):
+        try:
+            st.session_state.teszt_eszkozok = b.eszkozok()
+        except Exception as e:
+            st.error(f"Nem sikerült csatlakozni: {e}")
+    tools = st.session_state.get("teszt_eszkozok", [])
+    if not tools:
+        return
+
+    st.caption(f"{len(tools)} eszköz. A 🚫 jelűeket Mira nem hívhatja.")
+    st.download_button("Eszközlista letöltése (JSON)", json.dumps(tools, ensure_ascii=False, indent=2),
+                       file_name=f"{b.kod}_eszkozok.json")
+    for t in tools:
+        jel = "🚫 " if boltok.tiltott(t["name"]) else ""
+        with st.expander(f"{jel}{t['name']}"):
+            st.write(t["description"])
+            st.json(t["input_schema"], expanded=False)
+
+    st.divider()
+    nevek = [t["name"] for t in tools if not boltok.tiltott(t["name"])]
+    nev = st.selectbox("Eszköz kipróbálása", nevek)
+    args_txt = st.text_area("Paraméterek (JSON)", "{}", height=100)
+    if st.button("Futtatás"):
+        try:
+            args = json.loads(args_txt or "{}")
+        except json.JSONDecodeError as e:
+            st.error(f"Hibás JSON: {e}")
+            return
+        try:
+            hiba, eredmeny = b.hiv(nev, args)
+        except Exception as e:
+            st.error(f"Hiba: {e}")
+            return
+        (st.error if hiba else st.success)("Hiba" if hiba else "Kész")
+        st.download_button("Eredmény letöltése", eredmeny, file_name=f"{b.kod}_{nev}.txt")
+        st.code(eredmeny[:20000])
+
+
+oldal = st.sidebar.radio("Oldal", ["Mira", "Kapcsolat teszt"], label_visibility="collapsed")
+(csevegés_oldal if oldal == "Mira" else teszt_oldal)()

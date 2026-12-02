@@ -1,0 +1,89 @@
+"""Mira – vásárlási asszisztens (Claude + a boltok eszközei)."""
+import json
+
+import anthropic
+import streamlit as st
+
+import boltok
+
+ALAP_MODELL = "claude-haiku-5-5"
+MAX_KOROK = 12
+
+SYSTEM_PROMPT = """Te Mira vagy, Zsuzsa személyes vásárlási asszisztense. Több webshopban segítesz;
+az elérhető boltok lent vannak felsorolva, az eszközök neve a bolt kódjával kezdődik (pl. kifli__…).
+Magyarul, röviden, barátságosan válaszolj. Ne nyiss új témákat kérés nélkül.
+
+Mit csinálsz:
+- termékeket keresel, összehasonlítasz (ár, egységár, akció, sajátmárka) – ha kell, boltok között is,
+- a korábbi rendelések alapján segítesz összeállítani a kosarat,
+- kosárba teszel, mennyiséget módosítasz, törölsz – de csak ha Zsuzsa kérte vagy jóváhagyta,
+- kiszállítási lehetőségeket nézel.
+
+Szabályok:
+- Rendelést SOHA nem véglegesítesz és nem fizetsz. A végén jelezd, hogy a rendelést a bolt saját appjában/oldalán tudja leadni.
+- Mielőtt egyszerre több tételt teszel kosárba, mutasd meg a listát (bolt, termék, mennyiség, ár), és kérd a jóváhagyást.
+- Ha egy termékből több változat van, a korábban vásárolt változatot részesítsd előnyben.
+- Ha nem egyértelmű, melyik boltra vagy termékre gondol, kérdezz vissza egy rövid kérdéssel.
+- Árakat forintban, egész számra kerekítve add meg.
+
+Elérhető boltok:
+"""
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _bolt_eszkozei(kod: str) -> list[dict]:
+    return boltok.bolt(kod).eszkozok()
+
+
+def eszkozok() -> tuple[list[dict], list[str]]:
+    """Az összes aktív bolt eszközei előtaggal, tiltottak nélkül. Második elem: elérhetetlen boltok."""
+    tools, hibas = [], []
+    for b in boltok.aktiv_boltok():
+        try:
+            for t in _bolt_eszkozei(b.kod):
+                if boltok.tiltott(t["name"]):
+                    continue
+                tools.append({**t, "name": f"{b.kod}{boltok.ELVALASZTO}{t['name']}"[:64],
+                              "description": f"[{b.nev}] {t['description']}"})
+        except Exception:
+            hibas.append(b.nev)
+    return tools, hibas
+
+
+def _system() -> str:
+    sorok = [f"- {b.kod}: {b.nev} – {b.leiras}" for b in boltok.aktiv_boltok()]
+    return SYSTEM_PROMPT + "\n".join(sorok)
+
+
+def valasz(uzenetek: list[dict], naplo: list[str]) -> str:
+    """Tool-use ciklus. `uzenetek` Claude-formátumú előzmény (helyben bővül), `naplo`-ba az eszközhívások kerülnek."""
+    client = anthropic.Anthropic(api_key=st.secrets["ANTHROPIC_API_KEY"])
+    modell = st.secrets.get("MODEL", ALAP_MODELL)
+    tools, hibas = eszkozok()
+    if hibas:
+        naplo.append("⚠️ Most nem elérhető: " + ", ".join(hibas))
+
+    for _ in range(MAX_KOROK):
+        resp = client.messages.create(
+            model=modell, max_tokens=2048, system=_system(), tools=tools, messages=uzenetek,
+        )
+        uzenetek.append({"role": "assistant", "content": [b.model_dump(exclude_none=True) for b in resp.content]})
+
+        if resp.stop_reason != "tool_use":
+            return "".join(b.text for b in resp.content if b.type == "text").strip()
+
+        eredmenyek = []
+        for b in resp.content:
+            if b.type != "tool_use":
+                continue
+            naplo.append(f"🔧 {b.name} {json.dumps(b.input, ensure_ascii=False)}")
+            try:
+                bolt, nev = boltok.szetbont(b.name)
+                hiba, szoveg = bolt.hiv(nev, b.input)
+            except Exception as e:
+                hiba, szoveg = True, f"Hiba a bolt elérésekor: {e}"
+            eredmenyek.append({"type": "tool_result", "tool_use_id": b.id,
+                               "content": szoveg[:60000] or "(üres válasz)", "is_error": hiba})
+        uzenetek.append({"role": "user", "content": eredmenyek})
+
+    return "Elakadtam – túl sok lépés kellett volna. Megfogalmaznád egyszerűbben?"
