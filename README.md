@@ -8,7 +8,8 @@ Streamlit app, amelyben Mira (Claude Haiku) webshopokban segít vásárolni: ker
 - `mira.py` – Claude tool-use ciklus, rendszerprompt
 - `boltok/` – cserélhető bolt-modulok
   - `alap.py` – közös `Bolt` felület + tiltott műveletek (checkout, fizetés)
-  - `mcp_bolt.py` – általános MCP-alapú bolt
+  - `mcp_bolt.py` – általános MCP-alapú bolt (OAuth vagy statikus fejléc)
+  - `oauth.py` – OAuth 2.1 (PKCE, dinamikus kliensregisztráció, tokenfrissítés)
   - `__init__.py` – bolt-nyilvántartás (`BOLTOK`)
 
 ## Új bolt felvétele
@@ -24,4 +25,5 @@ Az eszközök Mira felé `<boltkód>__<eszköz>` néven mennek, így nem ütköz
 3. Settings → Secrets: a `secrets.toml.example` alapján.
 4. iPaden: Safari → Megosztás → „Főképernyőhöz adás”.
 
-Kifli: az első belépésnél a Kifli e-mailben kérheti az új bejelentkezés jóváhagyását – jóváhagyás után újra kell próbálni.
+Kifli: OAuth – az oldalsáv „Belépés: Kifli.hu” gombjával, a Kifli saját oldalán. A token most a szerver memóriájában van,
+az app újraindítása után újra be kell lépni (később Supabase).

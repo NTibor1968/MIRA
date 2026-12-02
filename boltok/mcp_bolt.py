@@ -6,14 +6,34 @@ from contextlib import asynccontextmanager
 from mcp import ClientSession
 
 from .alap import Bolt, tiltott
+from .oauth import OAuthKezelo
+
+
+class NincsBejelentkezve(Exception):
+    pass
 
 
 class McpBolt(Bolt):
-    def __init__(self, kod: str, nev: str, url: str, fejlecek: dict[str, str], leiras: str = ""):
-        """fejlecek: HTTP-fejléc neve -> a Secrets-szekció kulcsa, pl. {"rhl-email": "email"}."""
-        self.kod, self.nev, self.url, self._fejlecek, self.leiras = kod, nev, url, fejlecek, leiras
+    def __init__(self, kod: str, nev: str, url: str, fejlecek: dict[str, str] | None = None,
+                 oauth: bool = False, leiras: str = ""):
+        """Hitelesítés: oauth=True (böngészős bejelentkezés), vagy
+        fejlecek: HTTP-fejléc neve -> a Secrets-szekció kulcsa (régi, statikus mód)."""
+        self.kod, self.nev, self.url, self.leiras = kod, nev, url, leiras
+        self._fejlecek = fejlecek or {}
+        self.oauth = OAuthKezelo(kod, url) if oauth else None
+
+    @property
+    def aktiv(self) -> bool:
+        if self.oauth:  # OAuth-os boltnál nem kell Secrets; [boltok.<kod>] kikapcsolva = true letiltja
+            return not self.beallitas.get("kikapcsolva", False)
+        return super().aktiv
 
     def _headers(self) -> dict:
+        if self.oauth:
+            token = self.oauth.token()
+            if not token:
+                raise NincsBejelentkezve(f"{self.nev}: nincs bejelentkezve – jelentkezz be az oldalsávon.")
+            return {"Authorization": f"Bearer {token}"}
         b = self.beallitas
         return {fejlec: b[kulcs] for fejlec, kulcs in self._fejlecek.items()}
 
@@ -68,9 +88,16 @@ class McpBolt(Bolt):
         payload = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
             "protocolVersion": "2025-06-18", "capabilities": {},
             "clientInfo": {"name": "mira", "version": "0.1"}}}
-        headers = {**self._headers(), "Content-Type": "application/json",
+        try:
+            auth = self._headers()
+        except NincsBejelentkezve as e:
+            auth = {}
+            sorok_elo = [f"(Bejelentkezés nélkül teszt: {e})"]
+        else:
+            sorok_elo = []
+        headers = {**auth, "Content-Type": "application/json",
                    "Accept": "application/json, text/event-stream"}
-        sorok = []
+        sorok = list(sorok_elo)
         for url in (self.url, self.url.rstrip("/")):
             try:
                 r = httpx.post(url, json=payload, headers=headers, timeout=30, follow_redirects=False)

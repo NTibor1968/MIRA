@@ -5,8 +5,15 @@ import streamlit as st
 
 import boltok
 import mira
+from boltok.oauth import visszahivas_kezelese
 
 st.set_page_config(page_title="Mira", page_icon="🛒", layout="centered")
+
+# ---------- Bolt-bejelentkezés visszahívása (új lapon érkezik, jelszó nélkül is kezeljük) ----------
+if (uzenet := visszahivas_kezelese()) is not None:
+    st.title("Mira")
+    (st.success if uzenet.startswith("✅") else st.error)(uzenet)
+    st.stop()
 
 
 # ---------- Jelszó ----------
@@ -117,5 +124,29 @@ def teszt_oldal():
         st.code(eredmeny[:20000])
 
 
+# ---------- Oldalsáv: boltok állapota ----------
+def boltok_oldalsav():
+    st.sidebar.markdown("**Boltok**")
+    for b in boltok.aktiv_boltok():
+        oa = getattr(b, "oauth", None)
+        if oa is None:
+            st.sidebar.write(f"✅ {b.nev}")
+            continue
+        if oa.bejelentkezve():
+            c1, c2 = st.sidebar.columns([3, 2])
+            c1.write(f"✅ {b.nev}")
+            if c2.button("Kilépés", key=f"ki_{b.kod}"):
+                oa.kijelentkezes()
+                st.rerun()
+        else:
+            try:
+                st.sidebar.link_button(f"🔑 Belépés: {b.nev}", oa.bejelentkezesi_url(), use_container_width=True)
+                st.sidebar.caption("Új lapon nyílik. Sikeres belépés után gyere vissza ide, és frissítsd az oldalt.")
+            except Exception as e:
+                st.sidebar.error(f"{b.nev}: {boltok.hiba_leiras(e)}")
+
+
+boltok_oldalsav()
+st.sidebar.divider()
 oldal = st.sidebar.radio("Oldal", ["Mira", "Kapcsolat teszt"], label_visibility="collapsed")
 (csevegés_oldal if oldal == "Mira" else teszt_oldal)()

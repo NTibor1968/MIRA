@@ -13,7 +13,7 @@ BOLTOK: list[Bolt] = [
         kod="kifli",
         nev="Kifli.hu",
         url="https://mcp.kifli.hu/mcp/",
-        fejlecek={"rhl-email": "email", "rhl-pass": "password"},
+        oauth=True,
         leiras="Online szupermarket (élelmiszer, háztartás). Hivatalos MCP-szerver.",
     ),
     # Később pl.:
