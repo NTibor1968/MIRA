@@ -89,7 +89,7 @@ class OAuthKezelo:
         meta, kliens = self._meta(), self._kliens()
         verifier = pysecrets.token_urlsafe(64)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-        state = pysecrets.token_urlsafe(24)
+        state = pysecrets.token_hex(16)  # csak 0-9a-f: a Kifli érzékeny a state formátumára
         fuggo = _tar()["fuggo"]
         for k in [k for k, v in fuggo.items() if time.time() - v[2] > 1800]:  # 30 percnél régebbiek törlése
             fuggo.pop(k, None)
