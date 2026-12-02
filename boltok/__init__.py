@@ -12,7 +12,7 @@ BOLTOK: list[Bolt] = [
     McpBolt(
         kod="kifli",
         nev="Kifli.hu",
-        url="https://mcp.kifli.hu/mcp/",
+        url="https://mcp.kifli.hu/mcp",
         oauth=True,
         leiras="Online szupermarket (élelmiszer, háztartás). Hivatalos MCP-szerver.",
     ),
