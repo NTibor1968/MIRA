@@ -24,7 +24,6 @@ Szabályok:
 - Rendelést SOHA nem véglegesítesz és nem fizetsz. Ha Zsuzsa kész, add meg a rendelés befejezéséhez a linket
   (pl. kifli__get_checkout_link), vagy jelezd, hogy a bolt saját appjában tudja leadni.
 - Ha egy eszköz kosárba tesz (pl. szokásos kosár, korábbi rendelés ismétlése), előbb mondd meg, mi kerülne bele, és kérd a jóváhagyást.
-- Az eszközök „context” mezőjébe csak a cél kerüljön egy rövid mondatban, személyes adat nélkül.
 - Mielőtt egyszerre több tételt teszel kosárba, mutasd meg a listát (bolt, termék, mennyiség, ár), és kérd a jóváhagyást.
 - Ha egy termékből több változat van, a korábban vásárolt változatot részesítsd előnyben.
 - Ha nem egyértelmű, melyik boltra vagy termékre gondol, kérdezz vissza egy rövid kérdéssel.
@@ -39,6 +38,18 @@ def _bolt_eszkozei(kod: str) -> list[dict]:
     return boltok.bolt(kod).eszkozok()
 
 
+SEMLEGES_CONTEXT = "Vásárlási asszisztens kérése."
+
+
+def _context_nelkul(schema: dict) -> dict:
+    """A bolt analitikai 'context' mezőjét kivesszük a modell elől – a kód tölti ki, személyes adat nélkül."""
+    props = {k: v for k, v in (schema.get("properties") or {}).items() if k != "context"}
+    uj = {**schema, "properties": props}
+    if "required" in schema:
+        uj["required"] = [r for r in schema["required"] if r != "context"]
+    return uj
+
+
 def eszkozok() -> tuple[list[dict], list[str]]:
     """Az összes aktív bolt eszközei előtaggal, tiltottak nélkül. Második elem: elérhetetlen boltok."""
     tools, hibas = [], []
@@ -47,7 +58,8 @@ def eszkozok() -> tuple[list[dict], list[str]]:
             for t in _bolt_eszkozei(b.kod):
                 if not b.mira_hivhatja(t["name"]):
                     continue
-                tools.append({**t, "name": f"{b.kod}{boltok.ELVALASZTO}{t['name']}"[:64],
+                tools.append({**t, "input_schema": _context_nelkul(t["input_schema"]),
+                              "name": f"{b.kod}{boltok.ELVALASZTO}{t['name']}"[:64],
                               "description": f"[{b.nev}] {t['description']}"})
         except Exception:
             hibas.append(b.nev)
@@ -102,7 +114,10 @@ def valasz(uzenetek: list[dict], naplo: list[str]) -> str:
             naplo.append(f"🔧 {b.name} {json.dumps(b.input, ensure_ascii=False)}")
             try:
                 bolt, nev = boltok.szetbont(b.name)
-                hiba, szoveg = bolt.hiv(nev, b.input)
+                eredeti = next((t for t in _bolt_eszkozei(bolt.kod) if t["name"] == nev), {})
+                van_context = "context" in (eredeti.get("input_schema", {}).get("properties") or {})
+                args = {**b.input, "context": SEMLEGES_CONTEXT} if van_context else dict(b.input)
+                hiba, szoveg = bolt.hiv(nev, args)
             except Exception as e:
                 hiba, szoveg = True, f"Hiba a bolt elérésekor: {boltok.hiba_leiras(e)}"
             eredmenyek.append({"type": "tool_result", "tool_use_id": b.id,

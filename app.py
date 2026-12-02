@@ -49,7 +49,7 @@ def csevegés_oldal():
     for szerep, szoveg, naplo in ss.kijelzo:
         with st.chat_message(szerep):
             st.markdown(szoveg)
-            if naplo:
+            if naplo and ss.get("reszletek"):
                 with st.expander("Mit csinált Mira", expanded=False):
                     st.text("\n".join(naplo))
 
@@ -67,7 +67,7 @@ def csevegés_oldal():
                     ss.uzenetek.pop()  # a sikertelen kérdés ne maradjon félkész előzményként
                     v = f"Hiba történt: {boltok.hiba_leiras(e)}"
             st.markdown(v)
-            if naplo:
+            if naplo and ss.get("reszletek"):
                 with st.expander("Mit csinált Mira", expanded=False):
                     st.text("\n".join(naplo))
         ss.kijelzo.append(("assistant", v, naplo))
@@ -161,5 +161,6 @@ def boltok_oldalsav():
 
 boltok_oldalsav()
 st.sidebar.divider()
+st.sidebar.toggle("Részletek (fejlesztői napló)", key="reszletek", value=False)
 oldal = st.sidebar.radio("Oldal", ["Mira", "Kapcsolat teszt"], label_visibility="collapsed")
 (csevegés_oldal if oldal == "Mira" else teszt_oldal)()
