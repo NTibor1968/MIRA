@@ -26,9 +26,19 @@ def _tar() -> dict:
     return {"boltok": {}, "fuggo": {}}
 
 
-def app_url() -> str:
-    url = st.secrets.get("APP_URL") or getattr(getattr(st, "context", None), "url", "") or ""
-    return url.split("?")[0].rstrip("/") + "/"
+# A Kifli dinamikus regisztrációnál csak localhost-os visszatérési címet enged.
+# Ilyenkor a böngésző egy be nem töltődő localhost-oldalra jut, és a címsorból kell bemásolni a címet.
+ALAP_REDIRECT = "http://localhost:8765/callback"
+
+
+def redirect_uri() -> str:
+    return st.secrets.get("OAUTH_REDIRECT_URI", ALAP_REDIRECT)
+
+
+def kezi_beillesztes() -> bool:
+    """True, ha a visszatérési cím localhost – vagyis a címet kézzel kell bemásolni."""
+    host = urlsplit(redirect_uri()).hostname or ""
+    return host in ("localhost", "127.0.0.1")
 
 
 class OAuthKezelo:
@@ -59,7 +69,7 @@ class OAuthKezelo:
 
     def _kliens(self) -> dict:
         a = self._allapot
-        redirect = app_url()
+        redirect = redirect_uri()
         if a.get("kliens", {}).get("redirect") != redirect:
             r = httpx.post(self._meta()["registration_endpoint"], json={
                 "client_name": self.kliens_nev,
@@ -134,24 +144,37 @@ class OAuthKezelo:
             self._allapot.pop(k, None)
 
 
+def _feldolgoz(qp: dict) -> str:
+    """Közös: code/state/error paraméterekből token csere. Visszaad: ✅/❌ üzenet."""
+    fuggo = _tar()["fuggo"].pop(qp.get("state", ""), None)
+    if "error" in qp:
+        return f"❌ A bejelentkezés nem sikerült: {qp.get('error')} {qp.get('error_description', '')}"
+    if not qp.get("code"):
+        return "❌ A bemásolt címben nincs belépési kód (code=…)."
+    if not fuggo:
+        return "❌ Lejárt vagy ismeretlen bejelentkezési kérés – nyomd meg újra a Belépés gombot."
+    from . import bolt  # körkörös import elkerülése
+    kod, verifier, _ = fuggo
+    try:
+        bolt(kod).oauth.kod_csere(qp["code"], verifier)
+        return f"✅ Sikeres bejelentkezés: {bolt(kod).nev}."
+    except Exception as e:
+        return f"❌ {e}"
+
+
 def visszahivas_kezelese() -> str | None:
-    """Ha az URL-ben OAuth visszahívás van, elvégzi a token cserét. Visszaad: üzenet vagy None."""
+    """Ha az app URL-jében OAuth visszahívás van (nem-localhost redirect esetén), elvégzi a cserét."""
     qp = st.query_params
     if "state" not in qp or ("code" not in qp and "error" not in qp):
         return None
-    state = qp.get("state")
-    fuggo = _tar()["fuggo"].pop(state, None)
-    if "error" in qp:
-        uzenet = f"❌ A bejelentkezés nem sikerült: {qp.get('error')} {qp.get('error_description', '')}"
-    elif not fuggo:
-        uzenet = "❌ Lejárt vagy ismeretlen bejelentkezési kérés – kérlek, kezdd újra."
-    else:
-        from . import bolt  # körkörös import elkerülése
-        kod, verifier, _ = fuggo
-        try:
-            bolt(kod).oauth.kod_csere(qp.get("code"), verifier)
-            uzenet = f"✅ Sikeres bejelentkezés: {bolt(kod).nev}. Ezt a lapot bezárhatod."
-        except Exception as e:
-            uzenet = f"❌ {e}"
+    uzenet = _feldolgoz({k: qp.get(k) for k in ("code", "state", "error", "error_description") if k in qp})
     st.query_params.clear()
     return uzenet
+
+
+def beillesztett_cim(cim: str) -> str:
+    """A localhost-ra visszairányított, címsorból bemásolt URL feldolgozása."""
+    from urllib.parse import parse_qs
+    qs = urlsplit(cim.strip()).query or cim.strip().lstrip("?")
+    qp = {k: v[0] for k, v in parse_qs(qs).items()}
+    return _feldolgoz(qp)

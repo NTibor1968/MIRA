@@ -25,5 +25,5 @@ Az eszközök Mira felé `<boltkód>__<eszköz>` néven mennek, így nem ütköz
 3. Settings → Secrets: a `secrets.toml.example` alapján.
 4. iPaden: Safari → Megosztás → „Főképernyőhöz adás”.
 
-Kifli: OAuth – az oldalsáv „Belépés: Kifli.hu” gombjával, a Kifli saját oldalán. A token most a szerver memóriájában van,
+Kifli: OAuth – az oldalsáv „Belépés: Kifli.hu” gombjával. A Kifli csak localhost-ra irányít vissza: a be nem töltődő oldal címét kell a címsorból bemásolni. A token most a szerver memóriájában van,
 az app újraindítása után újra be kell lépni (később Supabase).

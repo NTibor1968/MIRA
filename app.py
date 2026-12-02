@@ -5,7 +5,7 @@ import streamlit as st
 
 import boltok
 import mira
-from boltok.oauth import visszahivas_kezelese
+from boltok.oauth import beillesztett_cim, kezi_beillesztes, visszahivas_kezelese
 
 st.set_page_config(page_title="Mira", page_icon="🛒", layout="centered")
 
@@ -141,9 +141,21 @@ def boltok_oldalsav():
         else:
             try:
                 st.sidebar.link_button(f"🔑 Belépés: {b.nev}", oa.bejelentkezesi_url(), use_container_width=True)
-                st.sidebar.caption("Új lapon nyílik. Sikeres belépés után gyere vissza ide, és frissítsd az oldalt.")
             except Exception as e:
                 st.sidebar.error(f"{b.nev}: {boltok.hiba_leiras(e)}")
+                continue
+            if kezi_beillesztes():
+                st.sidebar.caption("1. Új lapon belépsz a boltba. 2. A végén egy „nem elérhető” oldal jön – "
+                                   "ez így jó. 3. Másold ki a teljes címet a címsorból, és illeszd be ide:")
+                cim = st.sidebar.text_input("Cím a címsorból", key=f"cim_{b.kod}",
+                                            placeholder="http://localhost:8765/callback?code=…")
+                if st.sidebar.button("Belépés befejezése", key=f"kesz_{b.kod}", disabled=not cim):
+                    st.session_state["oauth_uzenet"] = beillesztett_cim(cim)
+                    st.rerun()
+            else:
+                st.sidebar.caption("Új lapon nyílik. Sikeres belépés után gyere vissza ide, és frissítsd az oldalt.")
+    if uz := st.session_state.pop("oauth_uzenet", None):
+        (st.sidebar.success if uz.startswith("✅") else st.sidebar.error)(uz)
 
 
 boltok_oldalsav()
