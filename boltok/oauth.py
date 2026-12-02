@@ -3,8 +3,8 @@
 Folyamat: felderítés (.well-known) → kliens regisztrálása → bejelentkezési link →
 a bolt visszairányít az appba ?code=…&state=… paraméterekkel → token csere → frissítés.
 
-A tokenek most a szerver memóriájában vannak (st.cache_resource): az app újraindítása
-után újra be kell jelentkezni. Később Supabase-be kerülnek.
+A regisztrált kliens és a refresh token titkosítva a Supabase-be kerül (tarolo.py), így
+újraindítás után sem kell újra belépni. Supabase nélkül csak memóriában él.
 """
 import base64
 import hashlib
@@ -13,6 +13,8 @@ import time
 from urllib.parse import urlencode, urlsplit
 
 import streamlit as st
+
+import tarolo
 
 try:
     import httpx
@@ -47,7 +49,22 @@ class OAuthKezelo:
 
     @property
     def _allapot(self) -> dict:
-        return _tar()["boltok"].setdefault(self.kod, {})
+        boltok = _tar()["boltok"]
+        if self.kod not in boltok:
+            boltok[self.kod] = {}
+            try:  # tartós tárolóból: regisztrált kliens + refresh token
+                mentett = tarolo.olvas(f"oauth:{self.kod}") or {}
+                boltok[self.kod].update({k: v for k, v in mentett.items() if k in ("kliens", "refresh_token")})
+            except Exception:
+                pass
+        return boltok[self.kod]
+
+    def _ment(self) -> None:
+        a = self._allapot
+        try:
+            tarolo.ir(f"oauth:{self.kod}", {k: a[k] for k in ("kliens", "refresh_token") if k in a})
+        except Exception as e:
+            st.toast(f"A belépést nem sikerült tartósan elmenteni: {e}")
 
     # ---------- felderítés és regisztráció ----------
     def _meta(self) -> dict:
@@ -82,6 +99,8 @@ class OAuthKezelo:
                 raise RuntimeError(f"Kliensregisztráció sikertelen [HTTP {r.status_code}]: {r.text[:500]}")
             j = r.json()
             a["kliens"] = {"client_id": j["client_id"], "client_secret": j.get("client_secret"), "redirect": redirect}
+            a.pop("refresh_token", None)  # új klienshez a régi token nem jó
+            self._ment()
         return a["kliens"]
 
     # ---------- bejelentkezés ----------
@@ -115,8 +134,9 @@ class OAuthKezelo:
         a = self._allapot
         a["access_token"] = j["access_token"]
         a["lejar"] = time.time() + int(j.get("expires_in", 3600)) - 60
-        if j.get("refresh_token"):
+        if j.get("refresh_token") and j["refresh_token"] != a.get("refresh_token"):
             a["refresh_token"] = j["refresh_token"]
+            self._ment()
 
     def kod_csere(self, code: str, verifier: str) -> None:
         self._token_keres({"grant_type": "authorization_code", "code": code,
@@ -133,6 +153,7 @@ class OAuthKezelo:
                 return a["access_token"]
             except Exception:
                 a.pop("refresh_token", None)
+                self._ment()
         a.pop("access_token", None)
         return None
 
@@ -142,6 +163,7 @@ class OAuthKezelo:
     def kijelentkezes(self) -> None:
         for k in ("access_token", "refresh_token", "lejar"):
             self._allapot.pop(k, None)
+        self._ment()
 
 
 def _feldolgoz(qp: dict) -> str:
