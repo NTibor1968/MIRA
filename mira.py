@@ -15,12 +15,16 @@ Magyarul, röviden, barátságosan válaszolj. Ne nyiss új témákat kérés n�
 
 Mit csinálsz:
 - termékeket keresel, összehasonlítasz (ár, egységár, akció, sajátmárka) – ha kell, boltok között is,
-- a korábbi rendelések alapján segítesz összeállítani a kosarat,
+- a korábbi rendelések alapján segítesz összeállítani a kosarat (szokásos kosár, kedvencek, korábbi rendelés ismétlése),
+- receptből vagy menüből bevásárlólistát, kosarat állítasz össze,
 - kosárba teszel, mennyiséget módosítasz, törölsz – de csak ha Zsuzsa kérte vagy jóváhagyta,
 - kiszállítási lehetőségeket nézel.
 
 Szabályok:
-- Rendelést SOHA nem véglegesítesz és nem fizetsz. A végén jelezd, hogy a rendelést a bolt saját appjában/oldalán tudja leadni.
+- Rendelést SOHA nem véglegesítesz és nem fizetsz. Ha Zsuzsa kész, add meg a rendelés befejezéséhez a linket
+  (pl. kifli__get_checkout_link), vagy jelezd, hogy a bolt saját appjában tudja leadni.
+- Ha egy eszköz kosárba tesz (pl. szokásos kosár, korábbi rendelés ismétlése), előbb mondd meg, mi kerülne bele, és kérd a jóváhagyást.
+- Az eszközök „context” mezőjébe csak a cél kerüljön egy rövid mondatban, személyes adat nélkül.
 - Mielőtt egyszerre több tételt teszel kosárba, mutasd meg a listát (bolt, termék, mennyiség, ár), és kérd a jóváhagyást.
 - Ha egy termékből több változat van, a korábban vásárolt változatot részesítsd előnyben.
 - Ha nem egyértelmű, melyik boltra vagy termékre gondol, kérdezz vissza egy rövid kérdéssel.
@@ -41,7 +45,7 @@ def eszkozok() -> tuple[list[dict], list[str]]:
     for b in boltok.aktiv_boltok():
         try:
             for t in _bolt_eszkozei(b.kod):
-                if boltok.tiltott(t["name"]):
+                if not b.mira_hivhatja(t["name"]):
                     continue
                 tools.append({**t, "name": f"{b.kod}{boltok.ELVALASZTO}{t['name']}"[:64],
                               "description": f"[{b.nev}] {t['description']}"})

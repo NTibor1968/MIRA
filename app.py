@@ -95,17 +95,18 @@ def teszt_oldal():
     if not tools:
         return
 
-    st.caption(f"{len(tools)} eszköz. A 🚫 jelűeket Mira nem hívhatja.")
+    st.caption(f"{len(tools)} eszköz, ebből Mira {sum(b.mira_hivhatja(t['name']) for t in tools)}-t használhat. "
+               "A 🚫 jelűeket nem kapja meg.")
     st.download_button("Eszközlista letöltése (JSON)", json.dumps(tools, ensure_ascii=False, indent=2),
                        file_name=f"{b.kod}_eszkozok.json")
     for t in tools:
-        jel = "🚫 " if boltok.tiltott(t["name"]) else ""
+        jel = "" if b.mira_hivhatja(t["name"]) else "🚫 "
         with st.expander(f"{jel}{t['name']}"):
             st.write(t["description"])
             st.json(t["input_schema"], expanded=False)
 
     st.divider()
-    nevek = [t["name"] for t in tools if not boltok.tiltott(t["name"])]
+    nevek = [t["name"] for t in tools if b.mira_hivhatja(t["name"])]
     nev = st.selectbox("Eszköz kipróbálása", nevek)
     args_txt = st.text_area("Paraméterek (JSON)", "{}", height=100)
     if st.button("Futtatás"):

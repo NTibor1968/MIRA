@@ -15,12 +15,19 @@ class NincsBejelentkezve(Exception):
 
 class McpBolt(Bolt):
     def __init__(self, kod: str, nev: str, url: str, fejlecek: dict[str, str] | None = None,
-                 oauth: bool = False, leiras: str = ""):
+                 oauth: bool = False, leiras: str = "", engedelyezett: set[str] | None = None):
         """Hitelesítés: oauth=True (böngészős bejelentkezés), vagy
         fejlecek: HTTP-fejléc neve -> a Secrets-szekció kulcsa (régi, statikus mód)."""
         self.kod, self.nev, self.url, self.leiras = kod, nev, url, leiras
         self._fejlecek = fejlecek or {}
         self.oauth = OAuthKezelo(kod, url) if oauth else None
+        # Ha meg van adva, Mira CSAK ezeket az eszközöket kapja meg és hívhatja (engedélylista).
+        self.engedelyezett = engedelyezett
+
+    def mira_hivhatja(self, nev: str) -> bool:
+        if tiltott(nev):
+            return False
+        return self.engedelyezett is None or nev in self.engedelyezett
 
     @property
     def aktiv(self) -> bool:
@@ -112,6 +119,6 @@ class McpBolt(Bolt):
         return asyncio.run(self._eszkozok())
 
     def hiv(self, nev: str, args: dict) -> tuple[bool, str]:
-        if tiltott(nev):
-            return True, f"A(z) '{nev}' eszköz tiltott: rendelést csak Zsuzsa véglegesíthet a bolt saját felületén."
+        if not self.mira_hivhatja(nev):
+            return True, f"A(z) '{nev}' eszközt Mira nem használhatja."
         return asyncio.run(self._hiv(nev, args or {}))

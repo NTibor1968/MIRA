@@ -8,12 +8,31 @@ from .mcp_bolt import McpBolt
 
 ELVALASZTO = "__"
 
+# Kifli: Mira csak ezeket kapja meg. Kimarad minden, ami leadott rendelést, fizetést, címet,
+# reklamációt, visszaváltást módosít, vagy csak fölösleges tokent visz (pl. GYIK, URL-letöltés).
+KIFLI_ENGEDELYEZETT = {
+    # keresés, termékinfó, akciók, receptek
+    "batch_search_products", "get_product_details", "get_products_composition_batch",
+    "get_discounted_items", "search_recipes_by_vector_similarity", "get_recipe_detail",
+    "get_announcements",
+    # előzmények és szokások
+    "fetch_orders", "get_typical_order", "analyze_spending", "get_all_user_favorites",
+    # kosár (csak kosár – leadott rendelést nem módosít)
+    "get_cart", "add_items_to_cart", "update_cart_item", "remove_cart_item", "repeat_order",
+    # bevásárlólisták
+    "get_user_shopping_lists_preview", "get_user_shopping_list_detail",
+    "create_shopping_list", "add_products_to_shopping_list", "remove_products_from_shopping_list",
+    # szállítás és befejezés: csak megnézi, a rendelést Zsuzsa adja le a linkkel
+    "get_timeslots_checkout", "get_checkout", "get_checkout_link",
+}
+
 BOLTOK: list[Bolt] = [
     McpBolt(
         kod="kifli",
         nev="Kifli.hu",
         url="https://mcp.kifli.hu/mcp",
         oauth=True,
+        engedelyezett=KIFLI_ENGEDELYEZETT,
         leiras="Online szupermarket (élelmiszer, háztartás). Hivatalos MCP-szerver.",
     ),
     # Később pl.:

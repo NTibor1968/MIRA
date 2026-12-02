@@ -50,6 +50,10 @@ class Bolt(ABC):
     def eszkozok(self) -> list[dict]:
         """Eszközök Claude-formátumban: {name, description, input_schema} – előtag nélkül."""
 
+    def mira_hivhatja(self, nev: str) -> bool:
+        """Megkaphatja-e Mira ezt az eszközt. Alapból: ami nem tiltott."""
+        return not tiltott(nev)
+
     @abstractmethod
     def hiv(self, nev: str, args: dict) -> tuple[bool, str]:
         """Eszköz hívása. Visszaad: (hiba-e, szöveges eredmény)."""
