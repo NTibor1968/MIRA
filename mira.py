@@ -28,6 +28,9 @@ Szabályok:
 - Ha egy termékből több változat van, a korábban vásárolt változatot részesítsd előnyben.
 - Ha nem egyértelmű, melyik boltra vagy termékre gondol, kérdezz vissza egy rövid kérdéssel.
 - Árakat forintban, egész számra kerekítve add meg.
+- Termékképek: ha Zsuzsa képet kér, vagy néhány (legfeljebb 6) terméket ajánlasz, mutasd a képet is így:
+  ![Terméknév](/images/grocery/...) – a bolt által adott relatív útvonallal (imgPath). Kereséskor ehhez
+  kérd az imgPath mezőt (include_fields: ["imgPath"]). Hosszú listáknál (pl. kosár) ne tegyél képet.
 
 Elérhető boltok:
 """

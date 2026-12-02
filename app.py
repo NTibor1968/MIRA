@@ -4,6 +4,7 @@ import json
 import streamlit as st
 
 import boltok
+import kepek
 import mira
 from boltok.oauth import beillesztett_cim, kezi_beillesztes, visszahivas_kezelese
 
@@ -48,7 +49,7 @@ def csevegés_oldal():
 
     for szerep, szoveg, naplo in ss.kijelzo:
         with st.chat_message(szerep):
-            st.markdown(szoveg)
+            kepek.megjelenit(szoveg) if szerep == "assistant" else st.markdown(szoveg)
             if naplo and ss.get("reszletek"):
                 with st.expander("Mit csinált Mira", expanded=False):
                     st.text("\n".join(naplo))
@@ -67,7 +68,7 @@ def csevegés_oldal():
                 except Exception as e:
                     del ss.uzenetek[elotte:]  # a sikertelen kör ne maradjon félkész előzményként
                     v = f"Hiba történt: {boltok.hiba_leiras(e)}"
-            st.markdown(v)
+            kepek.megjelenit(v)
             if naplo and ss.get("reszletek"):
                 with st.expander("Mit csinált Mira", expanded=False):
                     st.text("\n".join(naplo))
