@@ -67,14 +67,33 @@ def valasz(uzenetek: list[dict], naplo: list[str]) -> str:
     if hibas:
         naplo.append("⚠️ Most nem elérhető: " + ", ".join(hibas))
 
+    szovegek: list[str] = []  # minden körben írt szöveg – ha az utolsó üres, ezekből válaszolunk
     for _ in range(MAX_KOROK):
         resp = client.messages.create(
-            model=modell, max_tokens=2048, system=_system(), tools=tools, messages=uzenetek,
+            model=modell, max_tokens=8000, system=_system(), tools=tools, messages=uzenetek,
         )
-        uzenetek.append({"role": "assistant", "content": [b.model_dump(exclude_none=True) for b in resp.content]})
+        szoveg = "".join(b.text for b in resp.content if b.type == "text").strip()
+        if szoveg:
+            szovegek.append(szoveg)
+
+        if resp.stop_reason == "max_tokens" and any(b.type == "tool_use" for b in resp.content):
+            # félbemaradt eszközhívás – nem küldjük vissza, inkább kérjük a folytatást röviden
+            uzenetek.append({"role": "assistant", "content": szoveg or "…"})
+            uzenetek.append({"role": "user", "content": "Túl hosszú lett. Folytasd röviden, kevesebb tétellel."})
+            naplo.append("⚠️ túl hosszú válasz – rövidebben folytatja")
+            continue
+
+        tartalom = [b.model_dump(exclude_none=True) for b in resp.content
+                    if not (b.type == "text" and not b.text.strip())]
+        uzenetek.append({"role": "assistant", "content": tartalom or (szovegek[-1] if szovegek else "…")})
 
         if resp.stop_reason != "tool_use":
-            return "".join(b.text for b in resp.content if b.type == "text").strip()
+            if szoveg:
+                return szoveg
+            if szovegek:
+                return szovegek[-1]
+            naplo.append(f"⚠️ üres válasz (stop_reason={resp.stop_reason})")
+            return "Elnézést, most nem sikerült választ megfogalmaznom. Megkérdeznéd újra?"
 
         eredmenyek = []
         for b in resp.content:
@@ -87,7 +106,7 @@ def valasz(uzenetek: list[dict], naplo: list[str]) -> str:
             except Exception as e:
                 hiba, szoveg = True, f"Hiba a bolt elérésekor: {boltok.hiba_leiras(e)}"
             eredmenyek.append({"type": "tool_result", "tool_use_id": b.id,
-                               "content": szoveg[:60000] or "(üres válasz)", "is_error": hiba})
+                               "content": (szoveg[:30000] + ("\n…(levágva)" if len(szoveg) > 30000 else "")) or "(üres válasz)", "is_error": hiba})
         uzenetek.append({"role": "user", "content": eredmenyek})
 
     return "Elakadtam – túl sok lépés kellett volna. Megfogalmaznád egyszerűbben?"
