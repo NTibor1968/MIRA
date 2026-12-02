@@ -71,10 +71,20 @@ def _system() -> str:
     return SYSTEM_PROMPT + "\n".join(sorok)
 
 
+def _gondolkodas_nelkul(uzenetek: list[dict]) -> None:
+    """A korábbi, lezárt körök 'thinking' blokkjainak törlése. Ezek az akkori eszközlistához és
+    rendszerprompthoz kötöttek – ha azok közben változtak, az API elutasítaná őket."""
+    for u in uzenetek:
+        if u["role"] == "assistant" and isinstance(u["content"], list):
+            maradek = [b for b in u["content"] if b.get("type") not in ("thinking", "redacted_thinking")]
+            u["content"] = maradek or "…"
+
+
 def valasz(uzenetek: list[dict], naplo: list[str]) -> str:
     """Tool-use ciklus. `uzenetek` Claude-formátumú előzmény (helyben bővül), `naplo`-ba az eszközhívások kerülnek."""
     client = anthropic.Anthropic(api_key=st.secrets["ANTHROPIC_API_KEY"])
     modell = st.secrets.get("MODEL", ALAP_MODELL)
+    _gondolkodas_nelkul(uzenetek)
     tools, hibas = eszkozok()
     if hibas:
         naplo.append("⚠️ Most nem elérhető: " + ", ".join(hibas))

@@ -57,6 +57,7 @@ def csevegés_oldal():
         ss.kijelzo.append(("user", kerdes, []))
         with st.chat_message("user"):
             st.markdown(kerdes)
+        elotte = len(ss.uzenetek)
         ss.uzenetek.append({"role": "user", "content": kerdes})
         naplo: list[str] = []
         with st.chat_message("assistant"):
@@ -64,7 +65,7 @@ def csevegés_oldal():
                 try:
                     v = mira.valasz(ss.uzenetek, naplo)
                 except Exception as e:
-                    ss.uzenetek.pop()  # a sikertelen kérdés ne maradjon félkész előzményként
+                    del ss.uzenetek[elotte:]  # a sikertelen kör ne maradjon félkész előzményként
                     v = f"Hiba történt: {boltok.hiba_leiras(e)}"
             st.markdown(v)
             if naplo and ss.get("reszletek"):
