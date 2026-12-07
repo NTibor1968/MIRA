@@ -193,3 +193,29 @@ def linkbol(url: str, megjegyzes: str = "") -> tuple[list[dict], bytes | None]:
         except Exception:
             kep = None
     return receptek, kep
+
+
+# ---------- meglévő receptek besorolása ----------
+def besorol(receptek: list[dict]) -> dict[str, str]:
+    """{recept_id: kategória} a cím, leírás és hozzávalók alapján (egy hívás az összesre)."""
+    if not receptek:
+        return {}
+    lista = [{"id": r["id"], "cim": r["cim"], "leiras": (r.get("leiras") or "")[:200],
+              "hozzavalok": [h.get("nev") for h in (r.get("hozzavalok") or [])][:15]} for r in receptek]
+    eszkoz = {"name": "besorolas", "description": "Receptek kategóriába sorolása.",
+              "input_schema": {"type": "object", "properties": {"besorolas": {"type": "array", "items": {
+                  "type": "object", "properties": {"id": {"type": "string"},
+                                                   "kategoria": {"type": "string", "enum": receptek_db.KATEGORIAK}},
+                  "required": ["id", "kategoria"]}}}, "required": ["besorolas"]}}
+    client = anthropic.Anthropic(api_key=st.secrets["ANTHROPIC_API_KEY"])
+    resp = client.messages.create(
+        model=st.secrets.get("IMPORT_MODEL", ALAP_MODELL), max_tokens=4000, tools=[eszkoz],
+        tool_choice={"type": "auto"},
+        messages=[{"role": "user", "content": "KÖTELEZŐEN a besorolas eszközt hívd meg: sorold be mindegyik receptet "
+                   "a legjobban illő kategóriába.\n" + json.dumps(lista, ensure_ascii=False)}],
+    )
+    for b in resp.content:
+        if b.type == "tool_use" and b.name == "besorolas":
+            return {x["id"]: x["kategoria"] for x in b.input.get("besorolas") or []
+                    if x.get("kategoria") in receptek_db.KATEGORIAK}
+    return {}

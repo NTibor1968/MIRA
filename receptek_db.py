@@ -142,6 +142,18 @@ def ment(recept: dict, recept_id: str | None = None) -> dict:
     return r.json()[0]
 
 
+def kategoriat_allit(recept_id: str, kategoria: str) -> None:
+    rec = egy(recept_id)
+    if rec:
+        ment({**rec, "kategoria": kategoria}, recept_id)  # a keresőszöveg is frissül
+
+
+def besorolatlanok() -> list[dict]:
+    r = httpx.get(_url(f"/rest/v1/{TABLA}"), params={"kategoria": "is.null", "select": "*"}, headers=_h(), timeout=20)
+    r.raise_for_status()
+    return r.json()
+
+
 def kedvenc(recept_id: str, ertek: bool) -> None:
     httpx.patch(_url(f"/rest/v1/{TABLA}"), params={"id": f"eq.{recept_id}"}, json={"kedvenc": ertek},
                 headers=_h({"Content-Type": "application/json"}), timeout=20).raise_for_status()

@@ -93,6 +93,18 @@ def _lista():
     csoportok: dict[str, list] = {}
     for r in receptek:
         csoportok.setdefault(r.get("kategoria") or BESOROLATLAN, []).append(r)
+    if BESOROLATLAN in csoportok:
+        if st.button(f"🏷 Besorolatlanok besorolása ({len(csoportok[BESOROLATLAN])}) – Mira", use_container_width=True):
+            with st.spinner("Mira besorolja a recepteket…"):
+                try:
+                    besorolas = receptolvaso.besorol(db.besorolatlanok())
+                    for rid, k in besorolas.items():
+                        db.kategoriat_allit(rid, k)
+                    st.toast(f"{len(besorolas)} recept besorolva")
+                except Exception as e:
+                    st.error(f"A besorolás nem sikerült: {e}")
+                    return
+            st.rerun()
     for k in db.KATEGORIAK + [BESOROLATLAN]:
         if k in csoportok:
             st.markdown(f"#### {k} <span style='color:gray;font-size:0.8em'>({len(csoportok[k])})</span>",
