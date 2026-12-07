@@ -1,0 +1,97 @@
+"""A saját szakácskönyv Mira felé „boltként”: keresés, összetevőkből ajánlás, megnyitás, mentés."""
+import json
+
+import receptek_db
+
+from .alap import Bolt
+
+
+def _rovid(r: dict) -> dict:
+    out = {"id": r["id"], "cim": r["cim"], "ido_perc": r.get("ido_perc"), "adag": r.get("adag"),
+           "cimkek": r.get("cimkek") or [], "kedvenc": r.get("kedvenc", False)}
+    if "_talalat" in r:
+        out["egyezo_hozzavalok"] = r["_talalat"]
+        out["tovabbi_hozzavalok"] = r["_hianyzik"]
+    return out
+
+
+_RECEPT_PROPS = {
+    "cim": {"type": "string"},
+    "leiras": {"type": "string"},
+    "adag": {"type": "integer"},
+    "ido_perc": {"type": "integer", "description": "teljes elkészítési idő percben"},
+    "hozzavalok": {"type": "array", "items": {"type": "object", "properties": {
+        "nev": {"type": "string"}, "mennyiseg": {"type": "string"}}, "required": ["nev"]}},
+    "lepesek": {"type": "array", "items": {"type": "string"}},
+    "cimkek": {"type": "array", "items": {"type": "string"}},
+    "jegyzet": {"type": "string"},
+    "forras": {"type": "string", "description": "honnan származik (pl. 'Kifli recept', 'saját', 'nagymama')"},
+}
+
+
+class KonyvBolt(Bolt):
+    kod = "konyv"
+    nev = "Saját szakácskönyv"
+    leiras = ("Zsuzsa saját, elmentett receptjei (beolvasott, beírt, Kifliről elmentett). "
+              "Recept-kérdésnél ITT keress először, utána a Kifli receptjei között.")
+
+    @property
+    def aktiv(self) -> bool:
+        return receptek_db.aktiv() and not self.beallitas.get("kikapcsolva", False)
+
+    def eszkozok(self) -> list[dict]:
+        return [
+            {"name": "keres", "description": "Keresés a saját receptek között szóra (cím, hozzávaló, címke), "
+                                             "maximális elkészítési időre, címkére vagy kedvencekre.",
+             "input_schema": {"type": "object", "properties": {
+                 "szoveg": {"type": "string", "description": "pl. 'csirke', 'túrós süti' – üres: mind"},
+                 "max_ido_perc": {"type": "integer"},
+                 "cimke": {"type": "string", "description": "pl. leves, sütemény, vegetáriánus"},
+                 "csak_kedvenc": {"type": "boolean"}}}},
+            {"name": "osszetevokbol", "description": "Mit lehet főzni abból, ami itthon van: a saját receptek "
+                                                     "rangsorolva aszerint, hány megadott összetevő szerepel bennük.",
+             "input_schema": {"type": "object", "properties": {
+                 "osszetevok": {"type": "array", "items": {"type": "string"},
+                                "description": "pl. ['csirke', 'krumpli', 'tejföl'] – adj meg szinonimát is (krumpli, burgonya)"},
+                 "max_ido_perc": {"type": "integer"}}, "required": ["osszetevok"]}},
+            {"name": "mutat", "description": "Egy saját recept teljes tartalma (hozzávalók, lépések, jegyzet).",
+             "input_schema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
+            {"name": "ment", "description": "Recept mentése a saját szakácskönyvbe (új, vagy 'id'-vel meglévő módosítása – "
+                                            "módosításnál a TELJES receptet add meg). Csak Zsuzsa kérésére/jóváhagyásával!",
+             "input_schema": {"type": "object", "properties": {
+                 "id": {"type": "string", "description": "meglévő recept módosításához"},
+                 "recept": {"type": "object", "properties": _RECEPT_PROPS, "required": ["cim", "hozzavalok", "lepesek"]}},
+                 "required": ["recept"]}},
+        ]
+
+    def hiv(self, nev: str, args: dict) -> tuple[bool, str]:
+        args = dict(args or {})
+        args.pop("context", None)
+        try:
+            if nev == "keres":
+                rec = receptek_db.lista(args.get("szoveg", ""), args.get("max_ido_perc"),
+                                        args.get("cimke"), bool(args.get("csak_kedvenc")), limit=25)
+                return False, json.dumps({"talalatok": [_rovid(r) for r in rec], "db": len(rec)}, ensure_ascii=False)
+            if nev == "osszetevokbol":
+                rec = receptek_db.osszetevokbol(args.get("osszetevok") or [], args.get("max_ido_perc"))
+                return False, json.dumps({"talalatok": [_rovid(r) for r in rec]}, ensure_ascii=False)
+            if nev == "mutat":
+                r = receptek_db.egy(args["id"])
+                if not r:
+                    return True, "Nincs ilyen recept."
+                r = {k: v for k, v in r.items() if k not in ("kereso", "eredeti_utvonal")}
+                r["van_kep"] = bool(r.pop("kep_utvonal", None))
+                return False, json.dumps(r, ensure_ascii=False, default=str)
+            if nev == "ment":
+                recept = dict(args.get("recept") or {})
+                regi = receptek_db.egy(args["id"]) if args.get("id") else None
+                if args.get("id") and not regi:
+                    return True, "Nincs ilyen recept, nem módosítható."
+                if regi:  # a fájlhivatkozásokat és a kedvenc jelölést megtartjuk
+                    for k in ("kep_utvonal", "eredeti_utvonal", "kedvenc"):
+                        recept.setdefault(k, regi.get(k))
+                r = receptek_db.ment(recept, args.get("id"))
+                return False, json.dumps({"mentve": True, "id": r["id"], "cim": r["cim"]}, ensure_ascii=False)
+            return True, f"Ismeretlen eszköz: {nev}"
+        except Exception as e:
+            return True, f"Szakácskönyv-hiba: {e}"

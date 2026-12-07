@@ -4,6 +4,7 @@ Az eszközök Mira felé "<boltkód>__<eszköznév>" néven mennek (pl. kifli__s
 így több bolt azonos nevű eszközei sem ütköznek.
 """
 from .alap import Bolt, hiba_leiras, tiltott
+from .konyv_bolt import KonyvBolt
 from .mcp_bolt import McpBolt
 
 ELVALASZTO = "__"
@@ -27,6 +28,7 @@ KIFLI_ENGEDELYEZETT = {
 }
 
 BOLTOK: list[Bolt] = [
+    KonyvBolt(),  # saját szakácskönyv (Supabase) – nem bolt, de ugyanígy ad eszközöket Mirának
     McpBolt(
         kod="kifli",
         nev="Kifli.hu",

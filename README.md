@@ -12,6 +12,12 @@ Streamlit app, amelyben Mira (Claude Haiku) webshopokban segít vásárolni: ker
   - `oauth.py` – OAuth 2.1 (PKCE, dinamikus kliensregisztráció, tokenfrissítés)
   - `__init__.py` – bolt-nyilvántartás (`BOLTOK`)
 
+## Szakácskönyv
+- `szakacskonyv_oldal.py` – lista/keresés/szűrők, receptnézet, szerkesztő, beolvasás (PDF, fotó)
+- `receptek_db.py` – Supabase `receptek` tábla + `receptek` Storage bucket (SQL: `sql/szakacskonyv.sql`)
+- `receptolvaso.py` – beolvasás Claude-dal (kézíráshoz: `IMPORT_MODEL = "claude-sonnet-5-5"`)
+- `boltok/konyv_bolt.py` – Mira eszközei: `konyv__keres`, `konyv__osszetevokbol`, `konyv__mutat`, `konyv__ment`
+
 ## Új bolt felvétele
 1. Ha van MCP-szervere: egy új `McpBolt(...)` sor a `boltok/__init__.py`-ban.
    Ha nincs: új osztály a `Bolt` mintájára (API vagy később böngésző).

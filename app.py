@@ -6,6 +6,7 @@ import streamlit as st
 import boltok
 import kepek
 import mira
+import szakacskonyv_oldal
 from boltok.oauth import beillesztett_cim, kezi_beillesztes, visszahivas_kezelese
 
 st.set_page_config(page_title="Mira", page_icon="🛒", layout="centered")
@@ -60,7 +61,10 @@ def csevegés_oldal():
                 with st.expander("Mit csinált Mira", expanded=False):
                     st.text("\n".join(naplo))
 
-    if kerdes := st.chat_input("Mit vegyünk?"):
+    kerdes = st.chat_input("Mit vegyünk, mit főzzünk?")
+    if not kerdes and ss.get("elokeszitett_kerdes"):  # pl. a Szakácskönyv „Kérdezek róla” gombjából
+        kerdes = ss.pop("elokeszitett_kerdes")
+    if kerdes:
         ss.kijelzo.append(("user", kerdes, []))
         with st.chat_message("user"):
             st.markdown(kerdes)
@@ -176,8 +180,11 @@ def boltok_oldalsav():
 boltok_oldalsav()
 st.sidebar.divider()
 st.sidebar.toggle("Részletek (fejlesztői napló)", key="reszletek", value=False)
-oldal = st.sidebar.radio("Oldal", ["Mira", "Kapcsolat teszt"], label_visibility="collapsed")
+oldal = st.sidebar.radio("Oldal", ["Mira", "Szakácskönyv", "Kapcsolat teszt"], key="oldal",
+                         label_visibility="collapsed")
 if oldal == "Mira":
     csevegés_oldal()
+elif oldal == "Szakácskönyv":
+    szakacskonyv_oldal.oldal()
 else:
     teszt_oldal()
