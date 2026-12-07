@@ -22,6 +22,15 @@ Streamlit app, amelyben Mira (Claude Haiku) webshopokban segít vásárolni: ker
 - `otletek.py` – problémamegoldó Mira (alap Haiku, „Okosabb Mira” = Sonnet), fotó csatolható, webes keresés kapcsolható;
   Ötletfüzet (`otletek` tábla, SQL: `sql/otletek.sql`) állapottal: ötlet / bevált / nem vált be
 
+## Nincs itthon Tibor
+- `tibor.py` – lépésenkénti segítő fotó/képernyőkép alapján (biztonsági szabályokkal: nincs kártyaszám/jelszó a csevegésben,
+  átverés-ellenőrzés, villany/gáz/víz → szakember), „Szólok Tibornak” üzenet, „Megoldódott” → jegyzet
+- 🏠 Házi tudástár: `eszkozok` tábla + `haztartas` bucket (SQL: `sql/tibor.sql`) – Tibor jegyzete, szerelő, útmutató (PDF/fotó)
+
+## Közös beszélgetés-motor
+- `ugynok.py` – `Beallitas` + `futtat()` + `csevego()`: fotó, webes keresés, „Okosabb Mira” (Haiku → Sonnet). Az Ötletek és a
+  Nincs itthon Tibor oldal erre épül; új hasonló oldal = egy `Beallitas` (rendszerprompt + eszközök).
+
 ## Új bolt felvétele
 1. Ha van MCP-szervere: egy új `McpBolt(...)` sor a `boltok/__init__.py`-ban.
    Ha nincs: új osztály a `Bolt` mintájára (API vagy később böngésző).

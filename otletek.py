@@ -3,26 +3,21 @@
 Secrets (opcionális): OTLET_MODEL (alap: claude-haiku-5-5), OTLET_OKOS_MODEL (alap: claude-sonnet-5-5),
 WEB_SEARCH_TOOL (alap: web_search_20250305).
 """
-import base64
 import json
 from datetime import datetime, timezone
 
-import anthropic
 import streamlit as st
 
 import receptek_db as db  # közös Supabase-segédek (_url, _h, normal, _szavak, kep_kicsinyit)
-from mira import _gondolkodas_nelkul
+import ugynok
 
 try:
     import httpx
 except ImportError:
     import httpx2 as httpx
 
-ALAP_MODELL = "claude-haiku-5-5"
-OKOS_MODELL = "claude-sonnet-5-5"
 TABLA = "otletek"
 STATUSZOK = ["ötlet", "bevált", "nem vált be"]
-MAX_KOROK = 10
 
 SYSTEM = """Te Mira vagy, Zsuzsa ötletadó segítője. Zsuzsa bármilyen hétköznapi problémával jöhet
 (háztartás, javítás, kert, szervezés, ajándék, gyerek, állat, ügyintézés, emberi helyzetek…), és megoldási ötletet vár.
@@ -103,55 +98,7 @@ def _eszkoz_hiv(nev: str, args: dict) -> tuple[bool, str]:
         return True, f"Ötletfüzet-hiba: {e}"
 
 
-# ---------- Claude-ciklus ----------
-def valasz(uzenetek: list[dict], okos: bool, web: bool, naplo: list[str]) -> str:
-    client = anthropic.Anthropic(api_key=st.secrets["ANTHROPIC_API_KEY"])
-    modell = st.secrets.get("OTLET_OKOS_MODEL", OKOS_MODELL) if okos else st.secrets.get("OTLET_MODEL", ALAP_MODELL)
-    _gondolkodas_nelkul(uzenetek)
-    tools = list(ESZKOZOK) if db.aktiv() else []
-    if web:
-        tools.append({"type": st.secrets.get("WEB_SEARCH_TOOL", "web_search_20250305"), "name": "web_search", "max_uses": 5})
-    szovegek: list[str] = []
-    for _ in range(MAX_KOROK):
-        try:
-            resp = client.messages.create(model=modell, max_tokens=8000, system=SYSTEM, tools=tools, messages=uzenetek)
-        except anthropic.BadRequestError as e:
-            if web and "web_search" in str(e):  # pl. nincs engedélyezve a szervezetnél → keresés nélkül újra
-                naplo.append("⚠️ A webes keresés nem érhető el – nélküle válaszolok.")
-                tools = [t for t in tools if t.get("name") != "web_search"]
-                web = False
-                continue
-            raise
-        for b in resp.content:
-            if b.type == "server_tool_use":
-                naplo.append(f"🌐 keresés: {json.dumps(b.input, ensure_ascii=False)}")
-        szoveg = "".join(b.text for b in resp.content if b.type == "text").strip()
-        if szoveg:
-            szovegek.append(szoveg)
-        tartalom = [b.model_dump(exclude_none=True) for b in resp.content
-                    if not (b.type == "text" and not b.text.strip())]
-        uzenetek.append({"role": "assistant", "content": tartalom or "…"})
-        if resp.stop_reason == "pause_turn":  # hosszú webes keresés: folytatás
-            continue
-        if resp.stop_reason != "tool_use":
-            return "\n\n".join(szovegek[-1:]) or "Elnézést, most nem sikerült választ adnom. Megkérdeznéd újra?"
-        eredmenyek = []
-        for b in resp.content:
-            if b.type != "tool_use":
-                continue
-            naplo.append(f"🔧 {b.name} {json.dumps(b.input, ensure_ascii=False)[:200]}")
-            hiba, ki = _eszkoz_hiv(b.name, b.input)
-            eredmenyek.append({"type": "tool_result", "tool_use_id": b.id, "content": ki, "is_error": hiba})
-        uzenetek.append({"role": "user", "content": eredmenyek})
-    return szovegek[-1] if szovegek else "Elakadtam – megfogalmaznád egyszerűbben?"
-
-
-def _kep_blokk(adat: bytes) -> dict:
-    kep, tipus = db.kep_kicsinyit(adat, max_px=1568, minoseg=85)
-    return {"type": "image", "source": {"type": "base64", "media_type": tipus, "data": base64.b64encode(kep).decode()}}
-
-
-# ---------- oldal ----------
+# ---------- beszélgetés (közös motor) ----------
 def _vasarlashoz(szoveg: str):
     st.session_state.elokeszitett_kerdes = (
         "Az Ötletek oldalon ezt a megoldást kaptam. Keresd meg a boltban, ami ehhez kell, "
@@ -159,69 +106,26 @@ def _vasarlashoz(szoveg: str):
     st.session_state.ugras = "mira"
 
 
-def _beszelgetes():
-    ss = st.session_state
-    ss.setdefault("otlet_uzenetek", [])
-    ss.setdefault("otlet_kijelzo", [])  # (szerep, szöveg, képek bájtjai, napló)
-
-    k1, k2, k3 = st.columns([2, 2, 1.4], vertical_alignment="center")
-    okos = k1.toggle("🧠 Okosabb Mira", key="otlet_okos", help="Erősebb modell (Sonnet): nehezebb kérdésekhez. Alaposabb, de lassabb és drágább.")
-    web = k2.toggle("🌐 Webes keresés", key="otlet_web", value=True, help="Friss infó a netről (árak, termékek, szolgáltatók).")
-    if k3.button("Új téma", use_container_width=True):
-        ss.otlet_uzenetek, ss.otlet_kijelzo = [], []
+def _gombok(szoveg: str):
+    g1, g2 = st.columns(2)
+    if g1.button("💾 Mentés az ötletfüzetbe", key="otlet_ment_gomb", use_container_width=True):
+        ugynok.elokeszit(BEALLITAS, "Mentsd el az ötletfüzetbe a megbeszélt problémát és a legjobb megoldást.")
         st.rerun()
+    g2.button("🛒 Ami kell hozzá → vásárlás", key="otlet_vasar_gomb", use_container_width=True,
+              on_click=_vasarlashoz, args=(szoveg,))
 
-    if not ss.otlet_kijelzo:
-        st.caption("Írd le a problémát – akár fotóval együtt (📎). Pl.: „Vörösboros lett a világos kanapé”, "
-                   "„Mit vegyek anyunak 70. születésnapjára?”, „Hogyan szervezzem meg a kamrát?”")
-    for i, (szerep, szoveg, kepek_, naplo) in enumerate(ss.otlet_kijelzo):
-        with st.chat_message(szerep):
-            for k in kepek_:
-                st.image(k, width=220)
-            st.markdown(szoveg)
-            if naplo and ss.get("reszletek"):
-                with st.expander("Mit csinált Mira"):
-                    st.text("\n".join(naplo))
-            if szerep == "assistant" and i == len(ss.otlet_kijelzo) - 1:
-                g1, g2 = st.columns(2)
-                if g1.button("💾 Mentés az ötletfüzetbe", key=f"ment_{i}", use_container_width=True):
-                    ss.otlet_elokeszitett = "Mentsd el az ötletfüzetbe a megbeszélt problémát és a legjobb megoldást."
-                    st.rerun()
-                g2.button("🛒 Ami kell hozzá → vásárlás", key=f"vasar_{i}", use_container_width=True,
-                          on_click=_vasarlashoz, args=(szoveg,))
 
-    bemenet = st.chat_input("Mi a gond? Miben segítsek?", accept_file="multiple",
-                            file_type=["jpg", "jpeg", "png", "webp", "heic"])
-    szoveg = getattr(bemenet, "text", None) if bemenet else None
-    fajlok = list(getattr(bemenet, "files", []) or []) if bemenet else []
-    if not (szoveg or fajlok) and ss.get("otlet_elokeszitett"):
-        szoveg = ss.pop("otlet_elokeszitett")
-    if not (szoveg or fajlok):
-        return
+BEALLITAS = ugynok.Beallitas(
+    kulcs="otlet", system=SYSTEM, eszkozok=ESZKOZOK, eszkoz_hiv=_eszkoz_hiv,
+    alap_modell_secret="OTLET_MODEL", okos_modell_secret="OTLET_OKOS_MODEL",
+    placeholder="Mi a gond? Miben segítsek?", gombok=_gombok,
+    ures_szoveg="Írd le a problémát – akár fotóval együtt (📎). Pl.: „Vörösboros lett a világos kanapé”, "
+                "„Mit vegyek anyunak 70. születésnapjára?”, „Hogyan szervezzem meg a kamrát?”",
+)
 
-    kep_bajtok, blokkok = [], []
-    for f in fajlok:
-        try:
-            adat = f.getvalue()
-            blokkok.append(_kep_blokk(adat))
-            kep_bajtok.append(adat)
-        except Exception:
-            st.warning(f"A(z) {f.name} képet nem tudtam megnyitni (iPaden állítsd a fotóformátumot „Legkompatibilisebb”-re).")
-    szoveg = szoveg or "Mit javasolsz ezzel kapcsolatban?"
-    ss.otlet_kijelzo.append(("user", szoveg, kep_bajtok, []))
-    elotte = len(ss.otlet_uzenetek)
-    ss.otlet_uzenetek.append({"role": "user", "content": blokkok + [{"type": "text", "text": szoveg}]})
-    naplo: list[str] = []
-    with st.spinner("Mira gondolkodik…" if not okos else "Mira alaposan végiggondolja…"):
-        try:
-            v = valasz(ss.otlet_uzenetek, okos, web, naplo)
-        except Exception as e:
-            del ss.otlet_uzenetek[elotte:]
-            ss.otlet_kijelzo.pop()
-            st.error(f"Hiba történt: {e}")
-            return
-    ss.otlet_kijelzo.append(("assistant", v, [], naplo))
-    st.rerun()
+
+def _beszelgetes():
+    ugynok.csevego(BEALLITAS)
 
 
 def _fuzet():

@@ -192,7 +192,7 @@ def kep_kicsinyit(adat: bytes, max_px: int = 1600, minoseg: int = 85) -> tuple[b
     return ki.getvalue(), "image/jpeg"
 
 
-def fajl_feltolt(adat: bytes, fajlnev: str, mappa: str) -> str:
+def fajl_feltolt(adat: bytes, fajlnev: str, mappa: str, bucket: str = BUCKET) -> str:
     """Feltölt a bucketbe, visszaadja az útvonalat (pl. kepek/<uuid>.jpg)."""
     kit = (fajlnev.rsplit(".", 1)[-1] if "." in fajlnev else "bin").lower()
     tipus = mimetypes.guess_type(fajlnev)[0] or "application/octet-stream"
@@ -200,7 +200,7 @@ def fajl_feltolt(adat: bytes, fajlnev: str, mappa: str) -> str:
         adat, tipus = kep_kicsinyit(adat)
         kit = "jpg"
     utvonal = f"{mappa}/{uuid.uuid4().hex}.{kit}"
-    r = httpx.post(_url(f"/storage/v1/object/{BUCKET}/{utvonal}"), content=adat,
+    r = httpx.post(_url(f"/storage/v1/object/{bucket}/{utvonal}"), content=adat,
                    headers=_h({"Content-Type": tipus, "x-upsert": "true"}), timeout=60)
     if r.status_code >= 400:
         raise RuntimeError(f"Fájlfeltöltés sikertelen [HTTP {r.status_code}]: {r.text[:300]}")
@@ -208,12 +208,12 @@ def fajl_feltolt(adat: bytes, fajlnev: str, mappa: str) -> str:
 
 
 @st.cache_data(ttl=3600, show_spinner=False, max_entries=200)
-def fajl_letolt(utvonal: str) -> bytes:
-    r = httpx.get(_url(f"/storage/v1/object/{BUCKET}/{utvonal}"), headers=_h(), timeout=60)
+def fajl_letolt(utvonal: str, bucket: str = BUCKET) -> bytes:
+    r = httpx.get(_url(f"/storage/v1/object/{bucket}/{utvonal}"), headers=_h(), timeout=60)
     r.raise_for_status()
     return r.content
 
 
-def fajl_torol(utvonal: str) -> None:
-    httpx.request("DELETE", _url(f"/storage/v1/object/{BUCKET}"), json={"prefixes": [utvonal]},
+def fajl_torol(utvonal: str, bucket: str = BUCKET) -> None:
+    httpx.request("DELETE", _url(f"/storage/v1/object/{bucket}"), json={"prefixes": [utvonal]},
                   headers=_h({"Content-Type": "application/json"}), timeout=20).raise_for_status()

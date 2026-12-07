@@ -1,0 +1,152 @@
+"""Közös beszélgetés-motor az önálló Mira-oldalakhoz (Ötletek, Nincs itthon Tibor, …).
+
+- futtat(): Claude tool-use ciklus helyi eszközökkel + opcionális webes kereséssel
+- csevego(): Streamlit csevegőfelület fotócsatolással, „Okosabb Mira” és webes kereső kapcsolóval
+"""
+import base64
+import json
+from dataclasses import dataclass, field
+from typing import Callable
+
+import anthropic
+import streamlit as st
+
+import receptek_db as db
+from mira import _gondolkodas_nelkul
+
+ALAP_MODELL = "claude-haiku-5-5"
+OKOS_MODELL = "claude-sonnet-5-5"
+MAX_KOROK = 12
+
+
+@dataclass
+class Beallitas:
+    kulcs: str                                   # session-előtag, pl. "otlet", "tibor"
+    system: str
+    eszkozok: list[dict] = field(default_factory=list)
+    eszkoz_hiv: Callable[[str, dict], tuple[bool, str]] | None = None
+    alap_modell_secret: str = "OTLET_MODEL"      # Secrets-kulcs a modell felülírásához
+    okos_modell_secret: str = "OTLET_OKOS_MODEL"
+    web_alap: bool = True
+    placeholder: str = "Miben segítsek?"
+    ures_szoveg: str = ""
+    gombok: Callable[[str], None] | None = None  # gombok az utolsó válasz alatt (a válasz szövegét kapja)
+
+
+def futtat(b: Beallitas, uzenetek: list[dict], okos: bool, web: bool, naplo: list[str]) -> str:
+    client = anthropic.Anthropic(api_key=st.secrets["ANTHROPIC_API_KEY"])
+    modell = (st.secrets.get(b.okos_modell_secret, OKOS_MODELL) if okos
+              else st.secrets.get(b.alap_modell_secret, ALAP_MODELL))
+    _gondolkodas_nelkul(uzenetek)
+    tools = list(b.eszkozok)
+    if web:
+        tools.append({"type": st.secrets.get("WEB_SEARCH_TOOL", "web_search_20250305"), "name": "web_search", "max_uses": 5})
+    szovegek: list[str] = []
+    for _ in range(MAX_KOROK):
+        try:
+            resp = client.messages.create(model=modell, max_tokens=8000, system=b.system, tools=tools, messages=uzenetek)
+        except anthropic.BadRequestError as e:
+            if web and "web_search" in str(e):  # pl. nincs engedélyezve a szervezetnél → keresés nélkül újra
+                naplo.append("⚠️ A webes keresés nem érhető el – nélküle válaszolok.")
+                tools = [t for t in tools if t.get("name") != "web_search"]
+                web = False
+                continue
+            raise
+        for blk in resp.content:
+            if blk.type == "server_tool_use":
+                naplo.append(f"🌐 keresés: {json.dumps(blk.input, ensure_ascii=False)}")
+        szoveg = "".join(blk.text for blk in resp.content if blk.type == "text").strip()
+        if szoveg:
+            szovegek.append(szoveg)
+        tartalom = [blk.model_dump(exclude_none=True) for blk in resp.content
+                    if not (blk.type == "text" and not blk.text.strip())]
+        uzenetek.append({"role": "assistant", "content": tartalom or "…"})
+        if resp.stop_reason == "pause_turn":  # hosszú webes keresés: folytatás
+            continue
+        if resp.stop_reason != "tool_use":
+            return szovegek[-1] if szovegek else "Elnézést, most nem sikerült választ adnom. Megkérdeznéd újra?"
+        eredmenyek = []
+        for blk in resp.content:
+            if blk.type != "tool_use":
+                continue
+            naplo.append(f"🔧 {blk.name} {json.dumps(blk.input, ensure_ascii=False)[:200]}")
+            try:
+                hiba, ki = b.eszkoz_hiv(blk.name, blk.input) if b.eszkoz_hiv else (True, "Nincs eszköz.")
+            except Exception as e:
+                hiba, ki = True, f"Hiba: {e}"
+            eredmenyek.append({"type": "tool_result", "tool_use_id": blk.id, "content": ki[:30000], "is_error": hiba})
+        uzenetek.append({"role": "user", "content": eredmenyek})
+    return szovegek[-1] if szovegek else "Elakadtam – megfogalmaznád egyszerűbben?"
+
+
+def kep_blokk(adat: bytes) -> dict:
+    kep, tipus = db.kep_kicsinyit(adat, max_px=1568, minoseg=85)
+    return {"type": "image", "source": {"type": "base64", "media_type": tipus, "data": base64.b64encode(kep).decode()}}
+
+
+def elokeszit(b: Beallitas, kerdes: str):
+    """Gombból: a következő futáskor ez a kérdés megy el (mintha beírták volna)."""
+    st.session_state[f"{b.kulcs}_elokeszitett"] = kerdes
+
+
+def csevego(b: Beallitas):
+    ss = st.session_state
+    uz_k, kij_k = f"{b.kulcs}_uzenetek", f"{b.kulcs}_kijelzo"
+    ss.setdefault(uz_k, [])
+    ss.setdefault(kij_k, [])  # (szerep, szöveg, képek bájtjai, napló)
+
+    k1, k2, k3 = st.columns([2, 2, 1.4], vertical_alignment="center")
+    okos = k1.toggle("🧠 Okosabb Mira", key=f"{b.kulcs}_okos",
+                     help="Erősebb modell (Sonnet): nehezebb esetekhez. Alaposabb, de lassabb és drágább.")
+    web = k2.toggle("🌐 Webes keresés", key=f"{b.kulcs}_web", value=b.web_alap,
+                    help="Friss infó a netről (útmutatók, árak, szolgáltatók).")
+    if k3.button("Új téma", key=f"{b.kulcs}_uj", use_container_width=True):
+        ss[uz_k], ss[kij_k] = [], []
+        st.rerun()
+
+    if not ss[kij_k] and b.ures_szoveg:
+        st.caption(b.ures_szoveg)
+    for i, (szerep, szoveg, kepek_, naplo) in enumerate(ss[kij_k]):
+        with st.chat_message(szerep):
+            for k in kepek_:
+                st.image(k, width=220)
+            st.markdown(szoveg)
+            if naplo and ss.get("reszletek"):
+                with st.expander("Mit csinált Mira"):
+                    st.text("\n".join(naplo))
+            if szerep == "assistant" and i == len(ss[kij_k]) - 1 and b.gombok:
+                b.gombok(szoveg)
+
+    bemenet = st.chat_input(b.placeholder, accept_file="multiple",
+                            file_type=["jpg", "jpeg", "png", "webp", "heic"], key=f"{b.kulcs}_input")
+    szoveg = getattr(bemenet, "text", None) if bemenet else None
+    fajlok = list(getattr(bemenet, "files", []) or []) if bemenet else []
+    if not (szoveg or fajlok) and ss.get(f"{b.kulcs}_elokeszitett"):
+        szoveg = ss.pop(f"{b.kulcs}_elokeszitett")
+    if not (szoveg or fajlok):
+        return
+
+    kep_bajtok, blokkok = [], []
+    for f in fajlok:
+        try:
+            adat = f.getvalue()
+            blokkok.append(kep_blokk(adat))
+            kep_bajtok.append(adat)
+        except Exception:
+            st.warning(f"A(z) {f.name} képet nem tudtam megnyitni (iPaden: Beállítások → Kamera → Formátumok → "
+                       "„Legkompatibilisebb”).")
+    szoveg = szoveg or "Ezt látom. Mit csináljak?"
+    ss[kij_k].append(("user", szoveg, kep_bajtok, []))
+    elotte = len(ss[uz_k])
+    ss[uz_k].append({"role": "user", "content": blokkok + [{"type": "text", "text": szoveg}]})
+    naplo: list[str] = []
+    with st.spinner("Mira alaposan végiggondolja…" if okos else "Mira gondolkodik…"):
+        try:
+            v = futtat(b, ss[uz_k], okos, web, naplo)
+        except Exception as e:
+            del ss[uz_k][elotte:]
+            ss[kij_k].pop()
+            st.error(f"Hiba történt: {e}")
+            return
+    ss[kij_k].append(("assistant", v, [], naplo))
+    st.rerun()
