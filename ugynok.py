@@ -42,6 +42,15 @@ def futtat(b: Beallitas, uzenetek: list[dict], okos: bool, web: bool, naplo: lis
     if web:
         tools.append({"type": st.secrets.get("WEB_SEARCH_TOOL", "web_search_20250305"), "name": "web_search", "max_uses": 5})
     szovegek: list[str] = []
+    atvitt = ""  # 'pause_turn' esetén a válasz eleje – a folytatással együtt adjuk vissza
+    forrasok: dict[str, str] = {}  # url -> cím (a webes keresés hivatkozásaiból)
+
+    def _kesz(szoveg: str) -> str:
+        if not forrasok:
+            return szoveg
+        sorok = "\n".join(f"- [{(cim or url)[:90]}]({url})" for url, cim in list(forrasok.items())[:8])
+        return f"{szoveg}\n\n**Források:**\n{sorok}"
+
     for _ in range(MAX_KOROK):
         try:
             resp = client.messages.create(model=modell, max_tokens=8000, system=b.system, tools=tools, messages=uzenetek)
@@ -55,6 +64,10 @@ def futtat(b: Beallitas, uzenetek: list[dict], okos: bool, web: bool, naplo: lis
         for blk in resp.content:
             if blk.type == "server_tool_use":
                 naplo.append(f"🌐 keresés: {json.dumps(blk.input, ensure_ascii=False)}")
+            for c in (getattr(blk, "citations", None) or []) if blk.type == "text" else []:
+                url = getattr(c, "url", None)
+                if url and url not in forrasok:
+                    forrasok[url] = getattr(c, "title", "") or ""
         szoveg = "".join(blk.text for blk in resp.content if blk.type == "text").strip()
         if szoveg:
             szovegek.append(szoveg)
@@ -62,9 +75,12 @@ def futtat(b: Beallitas, uzenetek: list[dict], okos: bool, web: bool, naplo: lis
                     if not (blk.type == "text" and not blk.text.strip())]
         uzenetek.append({"role": "assistant", "content": tartalom or "…"})
         if resp.stop_reason == "pause_turn":  # hosszú webes keresés: folytatás
+            atvitt = (atvitt + " " + szoveg).strip()
             continue
         if resp.stop_reason != "tool_use":
-            return szovegek[-1] if szovegek else "Elnézést, most nem sikerült választ adnom. Megkérdeznéd újra?"
+            vegso = (atvitt + " " + szoveg).strip() or (szovegek[-1] if szovegek else "")
+            return _kesz(vegso) if vegso else "Elnézést, most nem sikerült választ adnom. Megkérdeznéd újra?"
+        atvitt = ""
         eredmenyek = []
         for blk in resp.content:
             if blk.type != "tool_use":
@@ -77,7 +93,7 @@ def futtat(b: Beallitas, uzenetek: list[dict], okos: bool, web: bool, naplo: lis
             tartalom_ki = ki if isinstance(ki, list) else ki[:30000]  # lista: képes eszközválasz (pl. fotók)
             eredmenyek.append({"type": "tool_result", "tool_use_id": blk.id, "content": tartalom_ki, "is_error": hiba})
         uzenetek.append({"role": "user", "content": eredmenyek})
-    return szovegek[-1] if szovegek else "Elakadtam – megfogalmaznád egyszerűbben?"
+    return _kesz(szovegek[-1]) if szovegek else "Elakadtam – megfogalmaznád egyszerűbben?"
 
 
 def kep_blokk(adat: bytes) -> dict:

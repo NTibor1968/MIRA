@@ -8,6 +8,7 @@ import kepek
 import mira
 import otletek
 import tibor
+import utananezek
 import szakacskonyv_oldal
 from boltok.oauth import beillesztett_cim, kezi_beillesztes, visszahivas_kezelese
 
@@ -186,10 +187,12 @@ OLDALAK = {
                             url_path="szakacskonyv"),
     "otletek": st.Page(otletek.oldal, title="Ötletek", icon=":material/lightbulb:", url_path="otletek"),
     "tibor": st.Page(tibor.oldal, title="Nincs itthon Tibor", icon=":material/home_repair_service:", url_path="tibor"),
+    "utana": st.Page(utananezek.oldal, title="Utánanézek", icon=":material/travel_explore:", url_path="utananezek"),
     "teszt": st.Page(teszt_oldal, title="Kapcsolat teszt", icon=":material/settings_ethernet:", url_path="teszt"),
 }
 nav = st.navigation({
-    "": [OLDALAK["mira"], OLDALAK["szakacskonyv"], OLDALAK["otletek"], OLDALAK["tibor"]],
+    "": [OLDALAK["mira"], OLDALAK["szakacskonyv"], OLDALAK["otletek"], OLDALAK["tibor"],
+         OLDALAK["utana"]],
     "Beállítások": [OLDALAK["teszt"]],
 }, position="sidebar")
 

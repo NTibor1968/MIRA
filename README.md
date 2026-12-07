@@ -29,8 +29,13 @@ Streamlit app, amelyben Mira (Claude Haiku) webshopokban segít vásárolni: ker
   több fotó feliratokkal (`kepek` oszlop); 📸 tömeges fotófeltöltés – Mira (Sonnet) besorolja az eszközökhöz;
   Mira a `tudastar_fotok` eszközzel össze tudja vetni Zsuzsa fotóját a jó állapottal
 
+## Utánanézek
+- `utananezek.py` – kíváncsiság-társ (családfa, őstörténet, közélet, bármi) webes kereséssel és forráslistával;
+  közéletben kiegyensúlyozott, őstörténetben tudományos vs. alternatív szétválasztva; régi iratok kiolvasása fotóról;
+  📒 Jegyzetfüzet témák szerint (`jegyzetek` tábla, SQL: `sql/utananezek.sql`). Családfa-nyilvántartás: későbbi lépés.
+
 ## Közös beszélgetés-motor
-- `ugynok.py` – `Beallitas` + `futtat()` + `csevego()`: fotó, webes keresés, „Okosabb Mira” (Haiku → Sonnet). Az Ötletek és a
+- `ugynok.py` – `Beallitas` + `futtat()` + `csevego()`: fotó, webes keresés (források a válasz végén), „Okosabb Mira” (Haiku → Sonnet). Az Ötletek és a
   Nincs itthon Tibor oldal erre épül; új hasonló oldal = egy `Beallitas` (rendszerprompt + eszközök).
 
 ## Új bolt felvétele
