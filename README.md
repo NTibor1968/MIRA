@@ -18,6 +18,10 @@ Streamlit app, amelyben Mira (Claude Haiku) webshopokban segít vásárolni: ker
 - `receptolvaso.py` – beolvasás Claude-dal (fájl, beillesztett kép, weboldal-link: JSON-LD vagy oldalszöveg) (kézíráshoz: `IMPORT_MODEL = "claude-sonnet-5-5"`)
 - `boltok/konyv_bolt.py` – Mira eszközei: `konyv__keres`, `konyv__osszetevokbol`, `konyv__link_beolvas`, `konyv__mutat`, `konyv__ment`
 
+## Ötletek
+- `otletek.py` – problémamegoldó Mira (alap Haiku, „Okosabb Mira” = Sonnet), fotó csatolható, webes keresés kapcsolható;
+  Ötletfüzet (`otletek` tábla, SQL: `sql/otletek.sql`) állapottal: ötlet / bevált / nem vált be
+
 ## Új bolt felvétele
 1. Ha van MCP-szervere: egy új `McpBolt(...)` sor a `boltok/__init__.py`-ban.
    Ha nincs: új osztály a `Bolt` mintájára (API vagy később böngésző).
