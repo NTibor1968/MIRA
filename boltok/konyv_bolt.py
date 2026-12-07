@@ -2,6 +2,7 @@
 import json
 
 import receptek_db
+import receptolvaso
 
 from .alap import Bolt
 
@@ -26,7 +27,8 @@ _RECEPT_PROPS = {
     "lepesek": {"type": "array", "items": {"type": "string"}},
     "cimkek": {"type": "array", "items": {"type": "string"}},
     "jegyzet": {"type": "string"},
-    "forras": {"type": "string", "description": "honnan származik (pl. 'Kifli recept', 'saját', 'nagymama')"},
+    "forras": {"type": "string", "description": "honnan származik (pl. 'Kifli recept', 'saját', 'nagymama', link)"},
+    "kep_utvonal": {"type": "string", "description": "csak a link_beolvas által adott értéket add meg"},
 }
 
 
@@ -56,6 +58,9 @@ class KonyvBolt(Bolt):
                  "osszetevok": {"type": "array", "items": {"type": "string"},
                                 "description": "pl. ['csirke', 'krumpli', 'tejföl'] – adj meg szinonimát is (krumpli, burgonya)"},
                  "max_ido_perc": {"type": "integer"}}, "required": ["osszetevok"]}},
+            {"name": "link_beolvas", "description": "Recept kiolvasása egy weboldal-linkről (NEM ment). "
+                                                    "Utána mutasd meg Zsuzsának, és jóváhagyás után mentsd a 'ment' eszközzel.",
+             "input_schema": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}},
             {"name": "mutat", "description": "Egy saját recept teljes tartalma (hozzávalók, lépések, jegyzet).",
              "input_schema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
             {"name": "ment", "description": "Recept mentése a saját szakácskönyvbe (új, vagy 'id'-vel meglévő módosítása – "
@@ -79,6 +84,16 @@ class KonyvBolt(Bolt):
             if nev == "osszetevokbol":
                 rec = receptek_db.osszetevokbol(args.get("osszetevok") or [], args.get("max_ido_perc"))
                 return False, json.dumps({"talalatok": [_rovid(r) for r in rec]}, ensure_ascii=False)
+            if nev == "link_beolvas":
+                receptek, kep = receptolvaso.linkbol(args["url"])
+                if not receptek:
+                    return True, "Ezen az oldalon nem találtam receptet."
+                if kep:
+                    try:
+                        receptek[0]["kep_utvonal"] = receptek_db.fajl_feltolt(kep, "etel.jpg", "kepek")
+                    except Exception:
+                        pass
+                return False, json.dumps({"receptek": receptek}, ensure_ascii=False)
             if nev == "mutat":
                 r = receptek_db.egy(args["id"])
                 if not r:

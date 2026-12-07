@@ -75,3 +75,121 @@ def beolvas(fajlok: list[tuple[bytes, str]], megjegyzes: str = "") -> list[dict]
         if b.type == "tool_use" and b.name == ESZKOZ["name"]:
             return list(b.input.get("receptek") or [])
     return []
+
+
+# ---------- beolvasás weboldal-linkből ----------
+import html as _html
+import ipaddress
+import json
+import re
+import socket
+from urllib.parse import urlsplit
+
+try:
+    import httpx
+except ImportError:
+    import httpx2 as httpx
+
+_UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+                     "Version/17.0 Safari/605.1.15", "Accept-Language": "hu-HU,hu;q=0.9,en;q=0.5"}
+
+
+def _biztonsagos_url(url: str) -> str:
+    url = url.strip()
+    if not re.match(r"^https?://", url, re.I):
+        url = "https://" + url
+    host = urlsplit(url).hostname or ""
+    if not host or host == "localhost":
+        raise ValueError("Érvénytelen link.")
+    try:  # belső hálózati címet nem kérünk le
+        for info in socket.getaddrinfo(host, None):
+            ip = ipaddress.ip_address(info[4][0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+                raise ValueError("Ez a link nem tölthető le.")
+    except socket.gaierror:
+        raise ValueError("A weboldal nem található.")
+    return url
+
+
+def _jsonld_receptek(oldal: str) -> list[dict]:
+    """schema.org Recipe objektumok a lap JSON-LD blokkjaiból."""
+    talalt = []
+
+    def bejar(x):
+        if isinstance(x, list):
+            for y in x:
+                bejar(y)
+        elif isinstance(x, dict):
+            tipus = x.get("@type")
+            tipusok = tipus if isinstance(tipus, list) else [tipus]
+            if "Recipe" in tipusok:
+                talalt.append(x)
+            for k in ("@graph", "mainEntity", "itemListElement"):
+                if k in x:
+                    bejar(x[k])
+
+    for blokk in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', oldal, re.S | re.I):
+        try:
+            bejar(json.loads(blokk.strip()))
+        except Exception:
+            continue
+    return talalt
+
+
+def _kep_url(recept_ld: dict, oldal: str) -> str | None:
+    kep = recept_ld.get("image") if recept_ld else None
+    if isinstance(kep, list) and kep:
+        kep = kep[0]
+    if isinstance(kep, dict):
+        kep = kep.get("url")
+    if isinstance(kep, str) and kep.startswith("http"):
+        return kep
+    m = re.search(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)', oldal, re.I)
+    return m.group(1) if m else None
+
+
+def _szoveg(oldal: str) -> str:
+    oldal = re.sub(r"<(script|style|noscript|svg|nav|footer|header)[^>]*>.*?</\1>", " ", oldal, flags=re.S | re.I)
+    oldal = re.sub(r"<br\s*/?>|</p>|</li>|</h\d>|</div>", "\n", oldal, flags=re.I)
+    oldal = _html.unescape(re.sub(r"<[^>]+>", " ", oldal))
+    sorok = [re.sub(r"\s+", " ", s).strip() for s in oldal.splitlines()]
+    return "\n".join(s for s in sorok if s)
+
+
+def linkbol(url: str, megjegyzes: str = "") -> tuple[list[dict], bytes | None]:
+    """Recept(ek) egy weboldalról. Visszaad: (receptek, ételfotó bájtjai vagy None)."""
+    url = _biztonsagos_url(url)
+    r = httpx.get(url, headers=_UA, timeout=25, follow_redirects=True)
+    r.raise_for_status()
+    oldal = r.text
+    ld = _jsonld_receptek(oldal)
+    if ld:  # tömör, géppel olvasható recept – ebből strukturálunk
+        forras = json.dumps([{k: v for k, v in x.items() if k in (
+            "name", "description", "recipeIngredient", "recipeInstructions", "recipeYield", "totalTime",
+            "cookTime", "prepTime", "recipeCategory", "recipeCuisine", "keywords")} for x in ld], ensure_ascii=False)
+        bemenet = f"Weboldal: {url}\nA lap géppel olvasható recept-adatai (JSON-LD):\n{forras[:30000]}"
+    else:
+        bemenet = f"Weboldal: {url}\nA lap szövege:\n{_szoveg(oldal)[:40000]}"
+    szoveg = UTASITAS + "\n- Az idő ISO formátumú lehet (pl. PT1H30M = 90 perc)." + \
+        (f"\n\nA felhasználó megjegyzése: {megjegyzes}" if megjegyzes else "")
+    client = anthropic.Anthropic(api_key=st.secrets["ANTHROPIC_API_KEY"])
+    resp = client.messages.create(
+        model=st.secrets.get("IMPORT_MODEL", ALAP_MODELL), max_tokens=8000, tools=[ESZKOZ],
+        tool_choice={"type": "auto"},
+        messages=[{"role": "user", "content": f"{bemenet}\n\n{szoveg}"}],
+    )
+    receptek = []
+    for b in resp.content:
+        if b.type == "tool_use" and b.name == ESZKOZ["name"]:
+            receptek = list(b.input.get("receptek") or [])
+    for rec in receptek:
+        rec["forras"] = url
+    kep = None
+    if receptek and (kep_url := _kep_url(ld[0] if ld else {}, oldal)):
+        try:
+            kr = httpx.get(_biztonsagos_url(kep_url), headers=_UA, timeout=20, follow_redirects=True)
+            if kr.status_code == 200 and kr.headers.get("content-type", "").startswith("image/"):
+                kep = kr.content
+        except Exception:
+            kep = None
+    return receptek, kep

@@ -223,7 +223,7 @@ def _szerkeszt(recept_id: str | None, elotolt: dict | None):
             "hozzavalok": [x for x in hv.fillna("").astype(str).to_dict("records") if x["nev"].strip()],
             "lepesek": [re.sub(r"^\s*\d+[.)]\s*", "", l) for l in lepesek.splitlines()],
             "jegyzet": jegyzet, "forras": forras,
-            "kep_utvonal": (regi or {}).get("kep_utvonal"),
+            "kep_utvonal": (regi or {}).get("kep_utvonal") or r.get("kep_utvonal"),
             "eredeti_utvonal": (regi or {}).get("eredeti_utvonal") or r.get("eredeti_utvonal"),
         }
         if kep_torles and uj["kep_utvonal"]:
@@ -252,8 +252,9 @@ def _beolvas():
     ss = st.session_state
     st.button("← Vissza", on_click=_nezz, args=("lista",))
     st.markdown("### 📷 Recept beolvasása")
-    st.caption("Fotózd le vagy válaszd ki a receptet (szakácskönyv-oldal, cetli, képernyőkép), vagy tölts fel PDF-et. "
+    st.caption("Három út: weboldal-link, fotó/PDF feltöltése, vagy képernyőfotó beillesztése. "
                "Egy recept több oldala egyszerre is mehet. iPaden a „Fotó készítése” is választható.")
+    link = st.text_input("🔗 Recept linkje", placeholder="https://www.nosalty.hu/recept/…", key="beolv_link")
     fajlok = st.file_uploader("Fájlok", type=["jpg", "jpeg", "png", "webp", "pdf"], accept_multiple_files=True)
 
     beill = ss.setdefault("beillesztett", [])  # [(bájtok, név, hash)]
@@ -281,9 +282,29 @@ def _beolvas():
                         st.rerun()
 
     megj = st.text_input("Megjegyzés Mirának (nem kötelező)", placeholder="pl. csak a második receptet kérem; kézírás")
-    van_anyag = bool(fajlok) or bool(beill)
+    van_anyag = bool(fajlok) or bool(beill) or bool(link.strip())
     if not st.button("Beolvasás", type="primary", disabled=not van_anyag):
         return
+    if link.strip() and not (fajlok or beill):  # csak link
+        with st.spinner("Mira olvassa a weboldalt…"):
+            try:
+                receptek, kep = receptolvaso.linkbol(link, megj)
+            except Exception as e:
+                st.error(f"A link beolvasása nem sikerült: {e}")
+                return
+        if not receptek:
+            st.warning("Nem találtam receptet ezen az oldalon. Próbáld képernyőfotóval.")
+            return
+        if kep:
+            try:
+                receptek[0]["kep_utvonal"] = db.fajl_feltolt(kep, "etel.jpg", "kepek")
+            except Exception:
+                pass
+        ss.beolvasas_sor = receptek[1:]
+        ss.pop("hv_szerk", None)
+        ss.pop("beolv_link", None)
+        _nezet("szerkeszt", None, receptek[0])
+        st.rerun()
     adatok = [(f.getvalue(), f.name) for f in (fajlok or [])] + [(a, n) for a, n, _ in beill]
     with st.spinner("Mira olvassa a receptet…"):
         try:
