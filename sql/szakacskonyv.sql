@@ -28,3 +28,7 @@ revoke all on public.receptek from anon, authenticated;
 insert into storage.buckets (id, name, public)
 values ('receptek', 'receptek', false)
 on conflict (id) do nothing;
+
+-- 2. lépés (2026-12-07): kategória
+alter table public.receptek add column if not exists kategoria text;
+create index if not exists receptek_kategoria_idx on public.receptek (kategoria);

@@ -20,7 +20,9 @@ except ImportError:
 
 TABLA = "receptek"
 BUCKET = "receptek"
-MEZOK = ("cim", "leiras", "adag", "ido_perc", "hozzavalok", "lepesek", "cimkek", "jegyzet",
+KATEGORIAK = ["Levesek", "Előételek", "Főételek", "Köretek", "Saláták", "Szószok, mártások",
+              "Sütemények, desszertek", "Kenyér, pékáru", "Reggeli", "Italok", "Befőttek, tartósítás", "Egyéb"]
+MEZOK = ("cim", "kategoria", "leiras", "adag", "ido_perc", "hozzavalok", "lepesek", "cimkek", "jegyzet",
          "forras", "kep_utvonal", "eredeti_utvonal", "kedvenc")
 
 
@@ -48,7 +50,7 @@ def _szavak(szoveg: str) -> list[str]:
 
 
 def _kereso_szoveg(r: dict) -> str:
-    reszek = [r.get("cim", ""), r.get("leiras", ""), " ".join(r.get("cimkek") or []),
+    reszek = [r.get("cim", ""), r.get("kategoria", "") or "", r.get("leiras", ""), " ".join(r.get("cimkek") or []),
               " ".join(h.get("nev", "") for h in r.get("hozzavalok") or []), r.get("jegyzet", "")]
     return normal(" ".join(p for p in reszek if p))
 
@@ -68,6 +70,8 @@ def _tisztit(r: dict) -> dict:
                 adat[k] = int(adat[k]) if adat[k] not in (None, "") else None
             except (TypeError, ValueError):
                 adat[k] = None
+    if "kategoria" in adat and adat["kategoria"] not in KATEGORIAK:
+        adat["kategoria"] = None
     adat["kereso"] = _kereso_szoveg(adat)
     adat["modositva"] = datetime.now(timezone.utc).isoformat()
     return adat
@@ -75,7 +79,7 @@ def _tisztit(r: dict) -> dict:
 
 # ---------- receptek ----------
 def lista(szoveg: str = "", max_ido: int | None = None, cimke: str | None = None,
-          csak_kedvenc: bool = False, limit: int = 200) -> list[dict]:
+          csak_kedvenc: bool = False, limit: int = 200, kategoria: str | None = None) -> list[dict]:
     params: list[tuple[str, str]] = [("select", "*"), ("order", "kedvenc.desc,modositva.desc"),
                                      ("limit", str(limit))]
     for szo in _szavak(szoveg):
@@ -86,6 +90,8 @@ def lista(szoveg: str = "", max_ido: int | None = None, cimke: str | None = None
         params.append(("cimkek", f"cs.{{{cimke.strip().lower()}}}"))
     if csak_kedvenc:
         params.append(("kedvenc", "is.true"))
+    if kategoria:
+        params.append(("kategoria", f"eq.{kategoria}"))
     r = httpx.get(_url(f"/rest/v1/{TABLA}"), params=params, headers=_h(), timeout=20)
     r.raise_for_status()
     return r.json()

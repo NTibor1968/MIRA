@@ -17,6 +17,7 @@ RECEPT_SEMA = {
     "type": "object",
     "properties": {
         "cim": {"type": "string"},
+        "kategoria": {"type": "string", "enum": receptek_db.KATEGORIAK},
         "leiras": {"type": "string", "description": "1-2 mondatos rövid leírás"},
         "adag": {"type": ["integer", "null"], "description": "hány személyre/adagra"},
         "ido_perc": {"type": ["integer", "null"], "description": "teljes elkészítési idő percben (becsülheted)"},
@@ -28,7 +29,7 @@ RECEPT_SEMA = {
                    "description": "pl. leves, főétel, sütemény, vegetáriánus, gyors, ünnepi"},
         "jegyzet": {"type": "string", "description": "tippek, változatok, kézírásos megjegyzések"},
     },
-    "required": ["cim", "hozzavalok", "lepesek"],
+    "required": ["cim", "kategoria", "hozzavalok", "lepesek"],
 }
 
 ESZKOZ = {

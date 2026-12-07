@@ -7,7 +7,7 @@ from .alap import Bolt
 
 
 def _rovid(r: dict) -> dict:
-    out = {"id": r["id"], "cim": r["cim"], "ido_perc": r.get("ido_perc"), "adag": r.get("adag"),
+    out = {"id": r["id"], "cim": r["cim"], "kategoria": r.get("kategoria"), "ido_perc": r.get("ido_perc"), "adag": r.get("adag"),
            "cimkek": r.get("cimkek") or [], "kedvenc": r.get("kedvenc", False)}
     if "_talalat" in r:
         out["egyezo_hozzavalok"] = r["_talalat"]
@@ -17,6 +17,7 @@ def _rovid(r: dict) -> dict:
 
 _RECEPT_PROPS = {
     "cim": {"type": "string"},
+    "kategoria": {"type": "string", "enum": receptek_db.KATEGORIAK},
     "leiras": {"type": "string"},
     "adag": {"type": "integer"},
     "ido_perc": {"type": "integer", "description": "teljes elkészítési idő percben"},
@@ -46,7 +47,8 @@ class KonyvBolt(Bolt):
              "input_schema": {"type": "object", "properties": {
                  "szoveg": {"type": "string", "description": "pl. 'csirke', 'túrós süti' – üres: mind"},
                  "max_ido_perc": {"type": "integer"},
-                 "cimke": {"type": "string", "description": "pl. leves, sütemény, vegetáriánus"},
+                 "kategoria": {"type": "string", "enum": receptek_db.KATEGORIAK},
+                 "cimke": {"type": "string", "description": "pl. gyors, vegetáriánus, ünnepi"},
                  "csak_kedvenc": {"type": "boolean"}}}},
             {"name": "osszetevokbol", "description": "Mit lehet főzni abból, ami itthon van: a saját receptek "
                                                      "rangsorolva aszerint, hány megadott összetevő szerepel bennük.",
@@ -60,7 +62,8 @@ class KonyvBolt(Bolt):
                                             "módosításnál a TELJES receptet add meg). Csak Zsuzsa kérésére/jóváhagyásával!",
              "input_schema": {"type": "object", "properties": {
                  "id": {"type": "string", "description": "meglévő recept módosításához"},
-                 "recept": {"type": "object", "properties": _RECEPT_PROPS, "required": ["cim", "hozzavalok", "lepesek"]}},
+                 "recept": {"type": "object", "properties": _RECEPT_PROPS,
+                            "required": ["cim", "kategoria", "hozzavalok", "lepesek"]}},
                  "required": ["recept"]}},
         ]
 
@@ -70,7 +73,8 @@ class KonyvBolt(Bolt):
         try:
             if nev == "keres":
                 rec = receptek_db.lista(args.get("szoveg", ""), args.get("max_ido_perc"),
-                                        args.get("cimke"), bool(args.get("csak_kedvenc")), limit=25)
+                                        args.get("cimke"), bool(args.get("csak_kedvenc")), limit=25,
+                                        kategoria=args.get("kategoria"))
                 return False, json.dumps({"talalatok": [_rovid(r) for r in rec], "db": len(rec)}, ensure_ascii=False)
             if nev == "osszetevokbol":
                 rec = receptek_db.osszetevokbol(args.get("osszetevok") or [], args.get("max_ido_perc"))
