@@ -19,3 +19,6 @@ grant select, insert, update, delete on public.eszkozok to service_role;
 insert into storage.buckets (id, name, public)
 values ('haztartas', 'haztartas', false)
 on conflict (id) do nothing;
+
+-- 2026-12-07: több fotó eszközönként (soronként 'útvonal|felirat')
+alter table public.eszkozok add column if not exists kepek text;

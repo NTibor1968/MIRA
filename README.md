@@ -25,7 +25,9 @@ Streamlit app, amelyben Mira (Claude Haiku) webshopokban segít vásárolni: ker
 ## Nincs itthon Tibor
 - `tibor.py` – lépésenkénti segítő fotó/képernyőkép alapján (biztonsági szabályokkal: nincs kártyaszám/jelszó a csevegésben,
   átverés-ellenőrzés, villany/gáz/víz → szakember), „Szólok Tibornak” üzenet, „Megoldódott” → jegyzet
-- 🏠 Házi tudástár: `eszkozok` tábla + `haztartas` bucket (SQL: `sql/tibor.sql`) – Tibor jegyzete, szerelő, útmutató (PDF/fotó)
+- 🏠 Házi tudástár: `eszkozok` tábla + `haztartas` bucket (SQL: `sql/tibor.sql`) – Tibor jegyzete, szerelő, útmutató (PDF/fotó),
+  több fotó feliratokkal (`kepek` oszlop); 📸 tömeges fotófeltöltés – Mira (Sonnet) besorolja az eszközökhöz;
+  Mira a `tudastar_fotok` eszközzel össze tudja vetni Zsuzsa fotóját a jó állapottal
 
 ## Közös beszélgetés-motor
 - `ugynok.py` – `Beallitas` + `futtat()` + `csevego()`: fotó, webes keresés, „Okosabb Mira” (Haiku → Sonnet). Az Ötletek és a

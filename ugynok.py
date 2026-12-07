@@ -74,7 +74,8 @@ def futtat(b: Beallitas, uzenetek: list[dict], okos: bool, web: bool, naplo: lis
                 hiba, ki = b.eszkoz_hiv(blk.name, blk.input) if b.eszkoz_hiv else (True, "Nincs eszköz.")
             except Exception as e:
                 hiba, ki = True, f"Hiba: {e}"
-            eredmenyek.append({"type": "tool_result", "tool_use_id": blk.id, "content": ki[:30000], "is_error": hiba})
+            tartalom_ki = ki if isinstance(ki, list) else ki[:30000]  # lista: képes eszközválasz (pl. fotók)
+            eredmenyek.append({"type": "tool_result", "tool_use_id": blk.id, "content": tartalom_ki, "is_error": hiba})
         uzenetek.append({"role": "user", "content": eredmenyek})
     return szovegek[-1] if szovegek else "Elakadtam – megfogalmaznád egyszerűbben?"
 
