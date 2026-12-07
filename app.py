@@ -177,14 +177,24 @@ def boltok_oldalsav():
             st.sidebar.error(uz)
 
 
+# ---------- Navigáció: bal oldali menü, minden funkció külön oldalon ----------
+OLDALAK = {
+    "mira": st.Page(csevegés_oldal, title="Mira", icon=":material/chat:", url_path="mira", default=True),
+    "szakacskonyv": st.Page(szakacskonyv_oldal.oldal, title="Szakácskönyv", icon=":material/menu_book:",
+                            url_path="szakacskonyv"),
+    "teszt": st.Page(teszt_oldal, title="Kapcsolat teszt", icon=":material/settings_ethernet:", url_path="teszt"),
+}
+nav = st.navigation({
+    "": [OLDALAK["mira"], OLDALAK["szakacskonyv"]],
+    "Beállítások": [OLDALAK["teszt"]],
+}, position="sidebar")
+
+# Más oldalról kért ugrás (pl. Szakácskönyv → „Kérdezek róla” → Mira)
+if (cel := st.session_state.pop("ugras", None)) in OLDALAK:
+    st.switch_page(OLDALAK[cel])
+
 boltok_oldalsav()
 st.sidebar.divider()
 st.sidebar.toggle("Részletek (fejlesztői napló)", key="reszletek", value=False)
-oldal = st.sidebar.radio("Oldal", ["Mira", "Szakácskönyv", "Kapcsolat teszt"], key="oldal",
-                         label_visibility="collapsed")
-if oldal == "Mira":
-    csevegés_oldal()
-elif oldal == "Szakácskönyv":
-    szakacskonyv_oldal.oldal()
-else:
-    teszt_oldal()
+
+nav.run()

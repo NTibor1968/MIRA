@@ -27,7 +27,7 @@ def _nezz(*args):
 def _mirahoz(kerdes: str):
     """Átvált a Mira csevegésre egy előre megírt kérdéssel (gomb-callbackből hívandó)."""
     st.session_state.elokeszitett_kerdes = kerdes
-    st.session_state.oldal = "Mira"
+    st.session_state.ugras = "mira"
 
 
 def _meta(r: dict) -> str:
