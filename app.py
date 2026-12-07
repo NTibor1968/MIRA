@@ -44,7 +44,13 @@ def belepes() -> bool:
     ss = st.session_state
     if ss.get("belepve"):
         return True
-    if _jo_kulcs(k := st.query_params.get("k")):
+    k = st.query_params.get("k")
+    if not _jo_kulcs(k):  # a főképernyő-ikon a kulcs nélküli címet nyitja: ilyenkor a sütiből jön
+        try:
+            k = st.context.cookies.get("mira_k")
+        except Exception:
+            k = None
+    if _jo_kulcs(k):
         ss.belepve, ss.admin, ss.kulcs = True, False, k
         return True
     st.title("MIRA")
@@ -91,9 +97,11 @@ def ipad_megjelenes():
     st.session_state._ikon_kesz = True
     b64 = base64.b64encode(ikon.read_bytes()).decode()
     rejt = "1" if not admin() else "0"
+    kulcs = st.session_state.get("kulcs", "") if not admin() else ""
     components.html(f"""<script>
     (function() {{
       const ikon = "data:image/png;base64,{b64}";
+      const kulcs = "{kulcs}";
       const ablakok = [];
       try {{ ablakok.push(window.parent); }} catch (e) {{}}
       try {{ if (window.top !== window.parent) ablakok.push(window.top); }} catch (e) {{}}
@@ -109,6 +117,18 @@ def ipad_megjelenes():
           meta("apple-mobile-web-app-title", "MIRA");
           meta("apple-mobile-web-app-status-bar-style", "default");
           d.title = "MIRA";
+          if (kulcs) {{
+            // 1) az iPad jegyezze meg a kulcsot (egy évig), 2) a „telepítési cím” a kulcsos link legyen
+            d.cookie = "mira_k=" + kulcs + "; max-age=31536000; path=/; SameSite=Lax; Secure";
+            const cim = w.location.origin + "/?k=" + kulcs;
+            const manifest = {{ name: "MIRA", short_name: "MIRA", start_url: cim, scope: w.location.origin + "/",
+              display: "standalone", background_color: "#ffffff", theme_color: "#e2735a",
+              icons: [{{ src: ikon, sizes: "180x180", type: "image/png" }}] }};
+            d.querySelectorAll('link[rel="manifest"]').forEach(e => e.remove());
+            const m = d.createElement("link"); m.rel = "manifest";
+            m.href = "data:application/manifest+json," + encodeURIComponent(JSON.stringify(manifest));
+            d.head.appendChild(m);
+          }}
           if ("{rejt}" === "1" && !d.getElementById("mira-rejt")) {{
             const s = d.createElement("style"); s.id = "mira-rejt";
             s.textContent = '[class*="viewerBadge"],[class*="profileContainer"],[data-testid="appCreatorAvatar"]{{display:none!important}}';
@@ -360,6 +380,12 @@ if admin():
     st.sidebar.toggle("Részletek (fejlesztői napló)", key="reszletek", value=False)
     if st.session_state.get("kulcs") and st.sidebar.button("Vissza Zsuzsa nézetbe", use_container_width=True):
         st.session_state.admin = False
+        st.session_state.pop("_ikon_kesz", None)
+        st.rerun()
+    if (zk := st.secrets.get("ZSUZSA_KULCS", "")) and _jo_kulcs(zk) and st.sidebar.button(
+            "📱 Ez Zsuzsa iPadje – maradjon bejelentkezve", use_container_width=True,
+            help="Zsuzsa nézetére vált, és ez az eszköz megjegyzi, hogy ne kérjen jelszót."):
+        st.session_state.kulcs, st.session_state.admin = zk, False
         st.session_state.pop("_ikon_kesz", None)
         st.rerun()
 else:
