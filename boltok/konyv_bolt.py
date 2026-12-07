@@ -34,6 +34,7 @@ _RECEPT_PROPS = {
 
 class KonyvBolt(Bolt):
     kod = "konyv"
+    valodi_bolt = False
     nev = "Saját szakácskönyv"
     leiras = ("Zsuzsa saját, elmentett receptjei (beolvasott, beírt, Kifliről elmentett). "
               "Recept-kérdésnél ITT keress először, utána a Kifli receptjei között.")

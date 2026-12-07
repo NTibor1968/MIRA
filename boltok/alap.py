@@ -36,6 +36,7 @@ class Bolt(ABC):
     kod: str  # rövid azonosító, pl. "kifli" – ez kerül az eszköznevek elé és a Secrets-szekció neve
     nev: str  # megjelenített név, pl. "Kifli.hu"
     leiras: str = ""  # Mirának szóló rövid tudnivaló a boltról
+    valodi_bolt: bool = True  # False: nem webshop (pl. saját szakácskönyv) – nem jelenik meg a „Boltok” között
 
     @property
     def beallitas(self) -> dict:

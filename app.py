@@ -49,7 +49,7 @@ def csevegés_oldal():
     ss.setdefault("kijelzo", [])  # amit a képernyőn mutatunk: (szerep, szöveg, napló)
 
     fej1, fej2 = st.columns([4, 1])
-    fej1.markdown("### 🛒 Mira")
+    fej1.markdown("### 🛒 Bevásárlás")
     if fej2.button("Új beszélgetés", use_container_width=True):
         ss.uzenetek, ss.kijelzo = [], []
         st.rerun()
@@ -91,7 +91,7 @@ def csevegés_oldal():
 # ---------- Kapcsolat teszt (fejlesztéshez) ----------
 def teszt_oldal():
     st.markdown("### 🔌 Kapcsolat teszt")
-    aktiv = boltok.aktiv_boltok()
+    aktiv = [x for x in boltok.aktiv_boltok() if x.valodi_bolt]
     if not aktiv:
         st.warning("Nincs beállított bolt a Secretsben ([boltok.<kód>] szekció).")
         return
@@ -146,7 +146,7 @@ def teszt_oldal():
 # ---------- Oldalsáv: boltok állapota ----------
 def boltok_oldalsav():
     st.sidebar.markdown("**Boltok**")
-    for b in boltok.aktiv_boltok():
+    for b in [x for x in boltok.aktiv_boltok() if x.valodi_bolt]:
         oa = getattr(b, "oauth", None)
         if oa is None:
             st.sidebar.write(f"✅ {b.nev}")
@@ -182,7 +182,8 @@ def boltok_oldalsav():
 
 # ---------- Navigáció: bal oldali menü, minden funkció külön oldalon ----------
 OLDALAK = {
-    "mira": st.Page(csevegés_oldal, title="Mira", icon=":material/chat:", url_path="mira", default=True),
+    "mira": st.Page(csevegés_oldal, title="Bevásárlás", icon=":material/shopping_cart:", url_path="bevasarlas",
+                    default=True),
     "szakacskonyv": st.Page(szakacskonyv_oldal.oldal, title="Szakácskönyv", icon=":material/menu_book:",
                             url_path="szakacskonyv"),
     "otletek": st.Page(otletek.oldal, title="Ötletek", icon=":material/lightbulb:", url_path="otletek"),
