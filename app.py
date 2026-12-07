@@ -1,4 +1,6 @@
 """MIRA – vásárlást segítő asszisztens (Streamlit)."""
+import base64
+import io
 import json
 
 import streamlit as st
@@ -6,6 +8,7 @@ import streamlit as st
 import boltok
 import kepek
 import mira
+import receptek_db
 import otletek
 import tibor
 import utananezek
@@ -180,6 +183,63 @@ def boltok_oldalsav():
             st.sidebar.error(uz)
 
 
+# ---------- Fejléc: MIRA felirat + családi fotó (a fotó a privát Supabase-tárolóban, NEM a repóban) ----------
+FEJLEC_BUCKET, FEJLEC_UT = "haztartas", "app/fejlec.jpg"
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _fejlec_kep() -> bytes | None:
+    try:
+        return receptek_db.fajl_letolt(FEJLEC_UT, FEJLEC_BUCKET)
+    except Exception:
+        return None
+
+
+def fejlec_oldalsav():
+    kep = _fejlec_kep() if receptek_db.aktiv() else None
+    if kep:
+        b64 = base64.b64encode(kep).decode()
+        st.sidebar.markdown(
+            f"<div style='text-align:center;margin:-2.2rem 0 0.4rem 0'>"
+            f"<img src='data:image/jpeg;base64,{b64}' style='width:120px;height:120px;border-radius:50%;"
+            f"object-fit:cover;box-shadow:0 2px 8px rgba(0,0,0,.18)'>"
+            f"<div style='font-size:1.9rem;font-weight:700;letter-spacing:.35em;margin-top:.4rem;"
+            f"padding-left:.35em'>MIRA</div></div>", unsafe_allow_html=True)
+    else:
+        st.sidebar.markdown("<div style='text-align:center;font-size:1.9rem;font-weight:700;letter-spacing:.35em;"
+                            "margin:-2rem 0 .4rem 0;padding-left:.35em'>MIRA</div>", unsafe_allow_html=True)
+
+
+def megjelenes_oldal():
+    st.markdown("### 🎨 Megjelenés")
+    if not receptek_db.aktiv():
+        st.warning("Ehhez Supabase kell.")
+        return
+    st.caption("A menü tetején megjelenő fotó. A privát tárolóba kerül – a nyilvános kódban nincs benne.")
+    if (kep := _fejlec_kep()):
+        st.image(kep, width=160, caption="Jelenlegi fotó")
+    f = st.file_uploader("Új fotó (négyzetes kivágás a legszebb)", type=["jpg", "jpeg", "png", "webp"])
+    if f is not None and st.button("💾 Mentés", type="primary"):
+        try:
+            from PIL import Image, ImageOps
+            im = ImageOps.exif_transpose(Image.open(io.BytesIO(f.getvalue()))).convert("RGB")
+            oldal = min(im.size)  # középre igazított négyzet, kicsinyítve
+            bal, fent = (im.width - oldal) // 2, (im.height - oldal) // 2
+            im = im.crop((bal, fent, bal + oldal, fent + oldal)).resize((320, 320))
+            buf = io.BytesIO()
+            im.save(buf, format="JPEG", quality=88)
+            r = receptek_db.httpx.post(
+                receptek_db._url(f"/storage/v1/object/{FEJLEC_BUCKET}/{FEJLEC_UT}"), content=buf.getvalue(),
+                headers=receptek_db._h({"Content-Type": "image/jpeg", "x-upsert": "true"}), timeout=60)
+            r.raise_for_status()
+            _fejlec_kep.clear()
+            receptek_db.fajl_letolt.clear()
+            st.toast("Fotó mentve")
+            st.rerun()
+        except Exception as e:
+            st.error(f"Nem sikerült menteni: {e}")
+
+
 # ---------- Navigáció: bal oldali menü, minden funkció külön oldalon ----------
 OLDALAK = {
     "mira": st.Page(csevegés_oldal, title="Bevásárlás", icon=":material/shopping_cart:", url_path="bevasarlas",
@@ -190,17 +250,25 @@ OLDALAK = {
     "tibor": st.Page(tibor.oldal, title="Nincs itthon Tibor", icon=":material/home_repair_service:", url_path="tibor"),
     "utana": st.Page(utananezek.oldal, title="Utánanézek", icon=":material/travel_explore:", url_path="utananezek"),
     "teszt": st.Page(teszt_oldal, title="Kapcsolat teszt", icon=":material/settings_ethernet:", url_path="teszt"),
+    "megjelenes": st.Page(megjelenes_oldal, title="Megjelenés", icon=":material/palette:", url_path="megjelenes"),
 }
 nav = st.navigation({
     "": [OLDALAK["mira"], OLDALAK["szakacskonyv"], OLDALAK["otletek"], OLDALAK["tibor"],
          OLDALAK["utana"]],
-    "Beállítások": [OLDALAK["teszt"]],
-}, position="sidebar")
+    "Beállítások": [OLDALAK["teszt"], OLDALAK["megjelenes"]],
+}, position="hidden")  # a menüt mi rajzoljuk ki, hogy a fejléc fölé kerülhessen
 
 # Más oldalról kért ugrás (pl. Szakácskönyv → „Kérdezek róla” → Mira)
 if (cel := st.session_state.pop("ugras", None)) in OLDALAK:
     st.switch_page(OLDALAK[cel])
 
+fejlec_oldalsav()
+for kulcs in ("mira", "szakacskonyv", "otletek", "tibor", "utana"):
+    st.sidebar.page_link(OLDALAK[kulcs])
+st.sidebar.caption("Beállítások")
+st.sidebar.page_link(OLDALAK["teszt"])
+st.sidebar.page_link(OLDALAK["megjelenes"])
+st.sidebar.divider()
 boltok_oldalsav()
 st.sidebar.divider()
 st.sidebar.toggle("Részletek (fejlesztői napló)", key="reszletek", value=False)
