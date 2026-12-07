@@ -11,6 +11,7 @@ import streamlit as st
 
 import receptek_db as db
 import ugynok
+from szerep import admin
 
 try:
     import httpx
@@ -247,21 +248,22 @@ BEALLITAS = ugynok.Beallitas(
 # ---------- Házi tudástár ----------
 def _tudastar():
     ss = st.session_state
-    szerk = ss.get("tud_szerk")  # None: lista; "uj" vagy eszköz-id: szerkesztő
+    szerk = ss.get("tud_szerk") if admin() else None  # None: lista; "uj" vagy eszköz-id: szerkesztő
     if szerk:
         _szerkeszto(None if szerk == "uj" else szerk)
         return
-    if ss.get("tud_tomeges"):
+    if ss.get("tud_tomeges") and admin():
         _tomeges_foto()
         return
-    c1, c2, c3 = st.columns([3, 1.3, 1.6], vertical_alignment="bottom")
-    szoveg = c1.text_input("Keresés", key="tud_kereses", placeholder="pl. jacuzzi, router, kazán")
-    if c2.button("➕ Új eszköz", use_container_width=True):
-        ss.tud_szerk = "uj"
-        st.rerun()
-    if c3.button("📸 Fotók feltöltése", use_container_width=True, help="Több fotó egyszerre – Mira besorolja őket"):
-        ss.tud_tomeges = True
-        st.rerun()
+    szoveg = st.text_input("Keresés", key="tud_kereses", placeholder="pl. jacuzzi, router, kazán")
+    if admin():  # a tudástárat Tibor szerkeszti
+        c2, c3 = st.columns(2)
+        if c2.button("➕ Új eszköz", use_container_width=True):
+            ss.tud_szerk = "uj"
+            st.rerun()
+        if c3.button("📸 Fotók feltöltése", use_container_width=True, help="Több fotó egyszerre – Mira besorolja őket"):
+            ss.tud_tomeges = True
+            st.rerun()
     try:
         lista = eszkoz_lista(szoveg)
     except Exception as e:
@@ -293,7 +295,7 @@ def _tudastar():
                     st.download_button(f"📄 {nev}", db.fajl_letolt(ut, BUCKET), file_name=nev, key=f"dl_{ut}")
                 except Exception:
                     st.caption(f"({nev} most nem tölthető le)")
-            if st.button("✏️ Szerkesztés", key=f"sz_{e['id']}"):
+            if admin() and st.button("✏️ Szerkesztés", key=f"sz_{e['id']}"):
                 ss.tud_szerk = e["id"]
                 st.rerun()
 

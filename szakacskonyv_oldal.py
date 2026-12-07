@@ -67,7 +67,8 @@ def _lista():
     c2.button("📷 Beolvasás fotóról / PDF-ből", use_container_width=True, on_click=_nezz, args=("beolvas",))
 
     szoveg = st.text_input("Keresés", placeholder="pl. csirke, túrós, leves…", key="konyv_kereses")
-    f1, f2, f3, f4 = st.columns([2, 2, 2, 1.3], vertical_alignment="bottom")
+    f1, f2 = st.columns(2)  # álló iPaden 2×2 a szűrő, hogy ne legyen túl szűk
+    f3, f4 = st.columns(2, vertical_alignment="bottom")
     kat = f1.selectbox("Kategória", ["Mind"] + db.KATEGORIAK, key="konyv_kat")
     ido = IDOK[f2.selectbox("Idő legfeljebb", list(IDOK), key="konyv_ido")]
     try:
@@ -115,7 +116,7 @@ def _lista():
 
 def _kartya(r: dict):
     with st.container(border=True):
-        k1, k2, k3 = st.columns([1, 4, 1.3], vertical_alignment="center")
+        k1, k2, k3 = st.columns([1.1, 3.4, 1.5], vertical_alignment="center")
         with k1:
             if r.get("kep_utvonal"):
                 _kep(r["kep_utvonal"], use_container_width=True)
@@ -168,13 +169,13 @@ def _recept(recept_id: str):
                     _kep(u, use_container_width=True)
 
     st.divider()
-    g1, g2, g3 = st.columns(3)
-    g1.button("✏️ Szerkesztés", use_container_width=True, on_click=_nezz, args=("szerkeszt", r["id"], None))
+    g2, g3 = st.columns(2)
     g2.button("🛒 Hozzávalók a kosárba", use_container_width=True, on_click=_mirahoz,
               args=(f"Szeretném megvenni a(z) „{r['cim']}” recept hozzávalóit (saját recept, id: {r['id']}). "
                     f"Nézd meg a receptet, kérdezd meg, mi van már itthon, és hány adagra kell.",))
     g3.button("💬 Kérdezek róla", use_container_width=True, on_click=_mirahoz,
               args=(f"A(z) „{r['cim']}” receptről szeretnék kérdezni (saját recept, id: {r['id']}).",))
+    st.button("✏️ Szerkesztés", use_container_width=True, on_click=_nezz, args=("szerkeszt", r["id"], None))
 
     with st.expander("🗑 Recept törlése"):
         if st.checkbox("Igen, véglegesen törlöm (a képekkel együtt)", key=f"tor_{r['id']}"):
@@ -285,7 +286,7 @@ def _beolvas():
             if all(x[2] != h for x in beill):  # ugyanaz a kép újrafuttatáskor ne kerüljön be kétszer
                 beill.append((adat, f"beillesztett_{len(beill) + 1}.png", h))
         if beill:
-            oszl = st.columns(min(len(beill), 4))
+            oszl = st.columns(min(len(beill), 3))
             for i, (adat, nev, h) in enumerate(list(beill)):
                 with oszl[i % len(oszl)]:
                     st.image(adat, use_container_width=True)

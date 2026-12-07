@@ -1,9 +1,12 @@
 """MIRA – vásárlást segítő asszisztens (Streamlit)."""
 import base64
+import hmac
 import io
 import json
+from pathlib import Path
 
 import streamlit as st
+import streamlit.components.v1 as components
 
 import boltok
 import kepek
@@ -13,9 +16,11 @@ import otletek
 import tibor
 import utananezek
 import szakacskonyv_oldal
+from szerep import admin
 from boltok.oauth import beillesztett_cim, kezi_beillesztes, visszahivas_kezelese
 
-st.set_page_config(page_title="Mira", page_icon="🛒", layout="centered")
+IKON = Path(__file__).parent / "static" / "mira_ikon.png"
+st.set_page_config(page_title="MIRA", page_icon=str(IKON) if IKON.exists() else "🛒", layout="centered")
 
 # ---------- Bolt-bejelentkezés visszahívása (új lapon érkezik, jelszó nélkül is kezeljük) ----------
 if (uzenet := visszahivas_kezelese()) is not None:
@@ -27,15 +32,26 @@ if (uzenet := visszahivas_kezelese()) is not None:
     st.stop()
 
 
-# ---------- Jelszó ----------
+# ---------- Belépés ----------
+# Zsuzsa: személyes link (…/?k=<ZSUZSA_KULCS>) – jelszó nélkül, technikai részek nélkül.
+# Tibor: APP_PASSWORD – admin (Kapcsolat teszt, Megjelenés, Kifli-belépés, napló, tudástár szerkesztése).
+def _jo_kulcs(k: str | None) -> bool:
+    zk = st.secrets.get("ZSUZSA_KULCS", "")
+    return bool(k and zk and len(zk) >= 16 and hmac.compare_digest(k.encode(), zk.encode()))
+
+
 def belepes() -> bool:
-    if st.session_state.get("belepve"):
+    ss = st.session_state
+    if ss.get("belepve"):
         return True
-    st.title("Mira")
+    if _jo_kulcs(k := st.query_params.get("k")):
+        ss.belepve, ss.admin, ss.kulcs = True, False, k
+        return True
+    st.title("MIRA")
     jelszo = st.text_input("Jelszó", type="password")
     if jelszo:
-        if jelszo == st.secrets["APP_PASSWORD"]:
-            st.session_state.belepve = True
+        if hmac.compare_digest(jelszo.encode(), st.secrets["APP_PASSWORD"].encode()):
+            ss.belepve, ss.admin = True, True
             st.rerun()
         st.error("Hibás jelszó.")
     return False
@@ -44,6 +60,68 @@ def belepes() -> bool:
 if not belepes():
     st.stop()
 
+# A kulcs maradjon a címsorban: ha az iPad később újratölti az oldalt, ne kérjen jelszót.
+if st.session_state.get("kulcs") and st.query_params.get("k") != st.session_state.kulcs:
+    st.query_params["k"] = st.session_state.kulcs
+
+
+# ---------- Megjelenés: álló iPad (≈820 pt széles), nagyobb betű és érintési felületek ----------
+def ipad_megjelenes():
+    css = """
+    html { font-size: 17px; }
+    section[data-testid="stSidebar"] { width: 260px !important; min-width: 260px !important; }
+    .block-container { padding: 2.6rem 1.1rem 4rem 1.1rem !important; }
+    .stButton button, .stDownloadButton button, .stLinkButton a, .stFormSubmitButton button { min-height: 46px; }
+    [data-testid="stPageLink"] a { min-height: 46px; display: flex; align-items: center; }
+    [data-testid="stPageLink"] a p, [data-testid="stPageLink"] a span { font-size: 1.08rem; }
+    [data-testid="stChatInput"] textarea { font-size: 1.05rem; }
+    [data-testid="stExpander"] summary { min-height: 46px; }
+    """
+    if not admin():  # Zsuzsánál ne legyenek fejlesztői menük
+        css += """
+        [data-testid="stToolbar"], [data-testid="stDecoration"], #MainMenu, footer,
+        .stDeployButton, [data-testid="stStatusWidget"] { display: none !important; }
+        """
+    st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
+
+    # Kezdőképernyő-ikon és webapp-beállítások a fő dokumentumba (Safari „Főképernyőhöz adás”)
+    ikon = Path(__file__).parent / "static" / "apple-touch-icon.png"
+    if not ikon.exists() or st.session_state.get("_ikon_kesz"):
+        return
+    st.session_state._ikon_kesz = True
+    b64 = base64.b64encode(ikon.read_bytes()).decode()
+    rejt = "1" if not admin() else "0"
+    components.html(f"""<script>
+    (function() {{
+      const ikon = "data:image/png;base64,{b64}";
+      const ablakok = [];
+      try {{ ablakok.push(window.parent); }} catch (e) {{}}
+      try {{ if (window.top !== window.parent) ablakok.push(window.top); }} catch (e) {{}}
+      for (const w of ablakok) {{
+        try {{
+          const d = w.document;
+          d.querySelectorAll('link[rel="apple-touch-icon"]').forEach(e => e.remove());
+          const l = d.createElement("link"); l.rel = "apple-touch-icon"; l.href = ikon; d.head.appendChild(l);
+          const meta = (n, c) => {{ let m = d.querySelector('meta[name="' + n + '"]');
+            if (!m) {{ m = d.createElement("meta"); m.name = n; d.head.appendChild(m); }} m.content = c; }};
+          meta("apple-mobile-web-app-capable", "yes");
+          meta("mobile-web-app-capable", "yes");
+          meta("apple-mobile-web-app-title", "MIRA");
+          meta("apple-mobile-web-app-status-bar-style", "default");
+          d.title = "MIRA";
+          if ("{rejt}" === "1" && !d.getElementById("mira-rejt")) {{
+            const s = d.createElement("style"); s.id = "mira-rejt";
+            s.textContent = '[class*="viewerBadge"],[class*="profileContainer"],[data-testid="appCreatorAvatar"]{{display:none!important}}';
+            d.head.appendChild(s);
+          }}
+        }} catch (e) {{}}
+      }}
+    }})();
+    </script>""", height=0)
+
+
+ipad_megjelenes()
+
 
 # ---------- Csevegés ----------
 def csevegés_oldal():
@@ -51,7 +129,7 @@ def csevegés_oldal():
     ss.setdefault("uzenetek", [])  # Claude-formátum (eszközhívásokkal együtt)
     ss.setdefault("kijelzo", [])  # amit a képernyőn mutatunk: (szerep, szöveg, napló)
 
-    fej1, fej2 = st.columns([4, 1])
+    fej1, fej2 = st.columns([3, 2], vertical_alignment="center")
     fej1.markdown("### 🛒 Bevásárlás")
     if fej2.button("Új beszélgetés", use_container_width=True):
         ss.uzenetek, ss.kijelzo = [], []
@@ -154,6 +232,12 @@ def boltok_oldalsav():
         if oa is None:
             st.sidebar.write(f"✅ {b.nev}")
             continue
+        if not admin():
+            if oa.bejelentkezve():
+                st.sidebar.write(f"✅ {b.nev}")
+            else:
+                st.sidebar.warning(f"⚠️ A {b.nev}-kapcsolat megszakadt – szólj Tibornak.")
+            continue
         if oa.bejelentkezve():
             c1, c2 = st.sidebar.columns([3, 2])
             c1.write(f"✅ {b.nev}")
@@ -252,25 +336,41 @@ OLDALAK = {
     "teszt": st.Page(teszt_oldal, title="Kapcsolat teszt", icon=":material/settings_ethernet:", url_path="teszt"),
     "megjelenes": st.Page(megjelenes_oldal, title="Megjelenés", icon=":material/palette:", url_path="megjelenes"),
 }
-nav = st.navigation({
-    "": [OLDALAK["mira"], OLDALAK["szakacskonyv"], OLDALAK["otletek"], OLDALAK["tibor"],
-         OLDALAK["utana"]],
-    "Beállítások": [OLDALAK["teszt"], OLDALAK["megjelenes"]],
-}, position="hidden")  # a menüt mi rajzoljuk ki, hogy a fejléc fölé kerülhessen
+FO_OLDALAK = ("mira", "szakacskonyv", "otletek", "tibor", "utana")
+menu = {"": [OLDALAK[k] for k in FO_OLDALAK]}
+if admin():
+    menu["Beállítások"] = [OLDALAK["teszt"], OLDALAK["megjelenes"]]
+nav = st.navigation(menu, position="hidden")  # a menüt mi rajzoljuk ki, hogy a fejléc fölé kerülhessen
 
 # Más oldalról kért ugrás (pl. Szakácskönyv → „Kérdezek róla” → Mira)
 if (cel := st.session_state.pop("ugras", None)) in OLDALAK:
     st.switch_page(OLDALAK[cel])
 
 fejlec_oldalsav()
-for kulcs in ("mira", "szakacskonyv", "otletek", "tibor", "utana"):
+for kulcs in FO_OLDALAK:
     st.sidebar.page_link(OLDALAK[kulcs])
-st.sidebar.caption("Beállítások")
-st.sidebar.page_link(OLDALAK["teszt"])
-st.sidebar.page_link(OLDALAK["megjelenes"])
+if admin():
+    st.sidebar.caption("Beállítások")
+    st.sidebar.page_link(OLDALAK["teszt"])
+    st.sidebar.page_link(OLDALAK["megjelenes"])
 st.sidebar.divider()
 boltok_oldalsav()
 st.sidebar.divider()
-st.sidebar.toggle("Részletek (fejlesztői napló)", key="reszletek", value=False)
+if admin():
+    st.sidebar.toggle("Részletek (fejlesztői napló)", key="reszletek", value=False)
+    if st.session_state.get("kulcs") and st.sidebar.button("Vissza Zsuzsa nézetbe", use_container_width=True):
+        st.session_state.admin = False
+        st.session_state.pop("_ikon_kesz", None)
+        st.rerun()
+else:
+    st.session_state.reszletek = False
+    with st.sidebar.expander("🔒 Tibor"):
+        tj = st.text_input("Jelszó", type="password", key="admin_jelszo")
+        if tj:
+            if hmac.compare_digest(tj.encode(), st.secrets["APP_PASSWORD"].encode()):
+                st.session_state.admin = True
+                st.session_state.pop("admin_jelszo", None)
+                st.rerun()
+            st.error("Hibás jelszó.")
 
 nav.run()
