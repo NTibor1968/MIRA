@@ -35,7 +35,9 @@ nyugodtan, lépésről lépésre. Zsuzsa iPadet használ.
   gomb egyszerre, röviden megnyomva. Fotónál: közelről, élesen, hogy a kijelző/gombok felirata olvasható legyen.
 - Ha fotót kapsz, írd le röviden, mit látsz (pl. „A kijelzőn E4 hibakód villog.”), és arra építs.
 - Ha a tudástárban vannak fotók az eszközről (tudastar_fotok), vesd össze Zsuzsa fotóját velük – pl. „így jó” állás,
-  hol van a csap / kapcsoló. Ha segít, írd le, mi a különbség.
+  hol van a csap / kapcsoló. Ha segít, írd le, mi a különbség. Ha Zsuzsa fotót kér, vagy a fotó segít, kérd le
+  (tudastar_fotok) – ezek automatikusan megjelennek neki a válaszod alatt, sorszámmal; hivatkozz rájuk így:
+  „lent az 1. fotón”. Képet linkkel vagy más módon ne próbálj megjeleníteni.
 - Légy türelmes és bátorító. Ha valami nem sikerül, adj másik utat.
 
 Biztonság – ezek mindennél fontosabbak:
@@ -61,7 +63,8 @@ ESZKOZOK = [
      "input_schema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
     {"name": "tudastar_fotok", "description": "Egy eszköz tudástárban lévő fotói (feliratokkal, pl. „így jó állás”). "
                                              "Akkor használd, ha össze kell vetni Zsuzsa fotóját a jó állapottal, "
-                                             "vagy meg kell mutatni, hol van valami.",
+                                             "vagy meg kell mutatni, hol van valami. A lekért fotók a "
+                                             "válaszod alatt Zsuzsának is megjelennek.",
      "input_schema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
     {"name": "kezikonyv_olvas", "description": "Kérdés az eszköz feltöltött kezelési útmutatójából (PDF/kép). "
                                                "A válasz az útmutató alapján, oldalszámmal ha lehet.",
@@ -198,9 +201,11 @@ def _eszkoz_hiv(nev: str, args: dict) -> tuple[bool, str | list]:
             if not kepek:
                 return False, "Ehhez az eszközhöz még nincs fotó."
             blokkok = []
-            for i, (ut, felirat) in enumerate(kepek, 1):
+            for ut, felirat in kepek:
+                i = len(st.session_state.get("_mutatando", [])) + 1  # ugyanaz a sorszám, amit Zsuzsa lát
                 adat = db.fajl_letolt(ut, BUCKET)
                 kep, tipus = db.kep_kicsinyit(adat, max_px=900, minoseg=80)
+                ugynok.mutat(kep, felirat)  # Zsuzsa is lássa a válasz alatt
                 blokkok.append({"type": "text", "text": f"{i}. fotó – {felirat or 'felirat nélkül'}"})
                 blokkok.append({"type": "image", "source": {"type": "base64", "media_type": tipus,
                                                             "data": base64.b64encode(kep).decode()}})

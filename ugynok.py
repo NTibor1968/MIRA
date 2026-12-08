@@ -106,6 +106,16 @@ def elokeszit(b: Beallitas, kerdes: str):
     st.session_state[f"{b.kulcs}_elokeszitett"] = kerdes
 
 
+def mutat(kep: bytes, felirat: str = "") -> None:
+    """Eszközből hívva: ez a kép a mostani válasz alatt Zsuzsának is megjelenik."""
+    st.session_state.setdefault("_mutatando", []).append((kep, felirat))
+
+
+def _kep_ki(k, szerep: str) -> None:
+    adat, felirat = k if isinstance(k, tuple) else (k, "")
+    st.image(adat, width=220 if szerep == "user" else None, caption=felirat or None)
+
+
 def csevego(b: Beallitas):
     ss = st.session_state
     uz_k, kij_k = f"{b.kulcs}_uzenetek", f"{b.kulcs}_kijelzo"
@@ -125,9 +135,16 @@ def csevego(b: Beallitas):
         st.caption(b.ures_szoveg)
     for i, (szerep, szoveg, kepek_, naplo) in enumerate(ss[kij_k]):
         with st.chat_message(szerep):
-            for k in kepek_:
-                st.image(k, width=220)
+            if szerep == "user":
+                for k in kepek_:
+                    _kep_ki(k, szerep)
             st.markdown(szoveg)
+            if szerep == "assistant" and kepek_:
+                oszl = st.columns(min(len(kepek_), 2))
+                for j, k in enumerate(kepek_):
+                    with oszl[j % len(oszl)]:
+                        _kep_ki((k[0], f"{j + 1}. fotó" + (f" – {k[1]}" if k[1] else "")) if isinstance(k, tuple)
+                                else k, szerep)
             if naplo and ss.get("reszletek"):
                 with st.expander("Mit csinált Mira"):
                     st.text("\n".join(naplo))
@@ -157,6 +174,7 @@ def csevego(b: Beallitas):
     elotte = len(ss[uz_k])
     ss[uz_k].append({"role": "user", "content": blokkok + [{"type": "text", "text": szoveg}]})
     naplo: list[str] = []
+    ss["_mutatando"] = []
     with st.spinner("Mira alaposan végiggondolja…" if okos else "Mira gondolkodik…"):
         try:
             v = futtat(b, ss[uz_k], okos, web, naplo)
@@ -165,5 +183,5 @@ def csevego(b: Beallitas):
             ss[kij_k].pop()
             st.error(f"Hiba történt: {e}")
             return
-    ss[kij_k].append(("assistant", v, [], naplo))
+    ss[kij_k].append(("assistant", v, ss.pop("_mutatando", []), naplo))
     st.rerun()
