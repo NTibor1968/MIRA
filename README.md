@@ -45,11 +45,5 @@ Streamlit app, amelyben Mira (Claude Haiku) webshopokban segít vásárolni: ker
 
 Az eszközök Mira felé `<boltkód>__<eszköz>` néven mennek, így nem ütköznek.
 
-## Telepítés (Streamlit Community Cloud)
-1. GitHub: `NTibor1968/MIRA` repó, ezekkel a fájlokkal.
-2. share.streamlit.io → New app → repó, `main`, `app.py`.
-3. Settings → Secrets: a `secrets.toml.example` alapján.
-4. iPaden: Safari → Megosztás → „Főképernyőhöz adás”.
-
-Kifli: OAuth – az oldalsáv „Belépés: Kifli.hu” gombjával. A Kifli csak localhost-ra irányít vissza: a be nem töltődő oldal címét kell a címsorból bemásolni. A token most a szerver memóriájában van,
-az app újraindítása után újra be kell lépni (később Supabase).
+## Telepítés
+Lásd **[TELEPITES.md](TELEPITES.md)** – lépésenként, saját családra szabva is.
