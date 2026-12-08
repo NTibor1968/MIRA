@@ -53,6 +53,25 @@ def belepes() -> bool:
     if _jo_kulcs(k):
         ss.belepve, ss.admin, ss.kulcs = True, False, k
         return True
+    # Ha ez az eszköz már megjegyezte a kulcsot (localStorage / süti), töltsük újra a kulcsos címmel.
+    if not k:
+        components.html("""<script>
+        (function() {
+          const ablakok = [];
+          try { ablakok.push(window.top); } catch (e) {}
+          try { ablakok.push(window.parent); } catch (e) {}
+          for (const w of ablakok) {
+            try {
+              let k = w.localStorage.getItem("mira_k");
+              if (!k) { const m = w.document.cookie.match(/(?:^|; )mira_k=([A-Za-z0-9]+)/); if (m) k = m[1]; }
+              if (k && /^[A-Za-z0-9]{16,}$/.test(k) && !/[?&]k=/.test(w.location.search)) {
+                w.location.replace(w.location.origin + "/?k=" + k);
+                return;
+              }
+            } catch (e) {}
+          }
+        })();
+        </script>""", height=0)
     st.title("MIRA")
     jelszo = st.text_input("Jelszó", type="password")
     if jelszo:
@@ -120,6 +139,7 @@ def ipad_megjelenes():
           if (kulcs) {{
             // 1) az iPad jegyezze meg a kulcsot (egy évig), 2) a „telepítési cím” a kulcsos link legyen
             d.cookie = "mira_k=" + kulcs + "; max-age=31536000; path=/; SameSite=Lax; Secure";
+            try {{ w.localStorage.setItem("mira_k", kulcs); }} catch (e) {{}}
             const cim = w.location.origin + "/?k=" + kulcs;
             const manifest = {{ name: "MIRA", short_name: "MIRA", start_url: cim, scope: w.location.origin + "/",
               display: "standalone", background_color: "#ffffff", theme_color: "#e2735a",
@@ -378,6 +398,11 @@ boltok_oldalsav()
 st.sidebar.divider()
 if admin():
     st.sidebar.toggle("Részletek (fejlesztői napló)", key="reszletek", value=False)
+    try:
+        suti = "van" if st.context.cookies.get("mira_k") else "nincs"
+    except Exception as e:
+        suti = f"nem olvasható ({type(e).__name__})"
+    st.sidebar.caption(f"Megjegyzett Zsuzsa-belépés ezen az eszközön (süti): {suti}")
     if st.session_state.get("kulcs") and st.sidebar.button("Vissza Zsuzsa nézetbe", use_container_width=True):
         st.session_state.admin = False
         st.session_state.pop("_ikon_kesz", None)
