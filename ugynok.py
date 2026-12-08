@@ -113,7 +113,10 @@ def mutat(kep: bytes, felirat: str = "") -> None:
 
 def _kep_ki(k, szerep: str) -> None:
     adat, felirat = k if isinstance(k, tuple) else (k, "")
-    st.image(adat, width=220 if szerep == "user" else None, caption=felirat or None)
+    if szerep == "user":
+        st.image(adat, width=220, caption=felirat or None)
+    else:
+        st.image(adat, use_container_width=True, caption=felirat or None)
 
 
 def csevego(b: Beallitas):
