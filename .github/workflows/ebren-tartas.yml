@@ -1,0 +1,43 @@
+name: Adatbázis ébren tartása
+
+# Az ingyenes Supabase tétlenség után szünetelteti a projektet; ez naponta egyszer lekérdezi.
+# Előfeltétel: sql/ebren_tartas.sql lefuttatva, és két GitHub-secret:
+#   SUPABASE_URL              https://<projekt>.supabase.co
+#   SUPABASE_PUBLISHABLE_KEY  sb_publishable_...  (NEM az sb_secret_ kulcs!)
+
+on:
+  schedule:
+    - cron: "17 4 * * *"   # naponta 04:17 UTC
+  workflow_dispatch:        # kézi indítás az Actions fülön
+
+permissions:
+  actions: write            # csak a saját időzítés életben tartásához
+
+jobs:
+  ebren:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Lekérdezés
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "::error::Hiányzik a SUPABASE_URL vagy a SUPABASE_PUBLISHABLE_KEY secret."
+            exit 1
+          fi
+          case "$SUPABASE_KEY" in
+            sb_secret_*) echo "::error::Ide a publishable kulcs kell, nem a secret."; exit 1 ;;
+          esac
+          curl --fail-with-body --silent --show-error --max-time 30 \
+            --retry 4 --retry-delay 20 --retry-all-errors \
+            -H "apikey: $SUPABASE_KEY" \
+            "${SUPABASE_URL%/}/rest/v1/rpc/mira_ebren"
+
+      # Nyilvános repóban a GitHub 60 nap repó-aktivitás nélkül kikapcsolja az időzítést; ez újra engedélyezi.
+      - name: Időzítés életben tartása
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/ebren-tartas.yml/enable"
