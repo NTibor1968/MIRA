@@ -28,6 +28,14 @@ vannak. Új telepítés üresen indul.
    (Mind megismételhető. Fontos a fájlok végén lévő `grant … to service_role` – enélkül 403 hibát kapsz.)
 3. Project Settings → API: jegyezd fel a **Project URL**-t és a **secret key**-t (`sb_secret_…`). Ezek a Secretsbe kellenek.
 
+### Ébren tartás (ajánlott)
+Az ingyenes Supabase nagyjából egy hét tétlenség után szünetelteti a projektet. Ellene napi lekérdezés fut
+(`.github/workflows/ebren-tartas.yml`):
+1. SQL Editorban futtasd: `sql/ebren_tartas.sql`.
+2. GitHub → Settings → Secrets and variables → Actions: `SUPABASE_URL` és `SUPABASE_PUBLISHABLE_KEY`
+   (`sb_publishable_…` – **nem** a secret key).
+3. Actions fül → „Adatbázis ébren tartása” → Run workflow: zöld pipa = működik. (Forkban előbb engedélyezni kell az Actionst.)
+
 ## 2. Streamlit
 1. share.streamlit.io → New app → saját repó, `main` ág, `app.py`. Saját címet adhatsz (pl. `dorimira.streamlit.app`).
 2. App → Settings → Secrets – a `secrets.toml.example` alapján, ezekkel:
